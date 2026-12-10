@@ -1,0 +1,231 @@
+//! 仅翻译已支持的 R 数据操作；运行时语义仍由 Frame/RExpr 统一处理。
+mod expr;
+
+use proc_macro::TokenStream;
+use proc_macro2::{TokenStream as Tokens, TokenTree};
+use quote::quote;
+use syn::{
+    ext::IdentExt,
+    parenthesized,
+    parse::{ParseStream, Parser},
+    token, Expr, Ident, LitStr, Result, Token,
+};
+
+#[proc_macro]
+pub fn r_impl(input: TokenStream) -> TokenStream {
+    expand(input, false)
+}
+
+#[proc_macro]
+pub fn dt_impl(input: TokenStream) -> TokenStream {
+    expand(input, true)
+}
+
+fn expand(input: TokenStream, dt: bool) -> TokenStream {
+    let parser = |input: ParseStream| {
+        // 包装宏传入的 $crate 原样保留，支持依赖重命名与库内调用。
+        let mut root = Tokens::new();
+        while !input.is_empty() && !input.peek(Token![;]) {
+            root.extend([input.parse::<TokenTree>()?]);
+        }
+        input.parse::<Token![;]>()?;
+        if root.is_empty() {
+            return Err(input.error("missing macro crate prefix"));
+        }
+        let cx = expr::Context { root: &root };
+        if dt {
+            table(input, &cx)
+        } else {
+            pipeline(input, &cx)
+        }
+    };
+    parser
+        .parse(input)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+fn source(input: ParseStream, dt: bool) -> Result<Tokens> {
+    let mut value = Tokens::new();
+    while !input.is_empty()
+        && !(dt && input.peek(Token![,]))
+        && !(input.peek(Token![|]) && input.peek2(Token![>]))
+    {
+        value.extend([input.parse::<TokenTree>()?]);
+    }
+    syn::parse2::<Expr>(value.clone())?;
+    Ok(quote!((#value)))
+}
+
+fn end(input: ParseStream) -> Result<()> {
+    if input.is_empty() {
+        Ok(())
+    } else {
+        Err(input.error("unexpected tokens in R-style syntax"))
+    }
+}
+
+fn comma(input: ParseStream) -> Result<()> {
+    if !input.is_empty() {
+        input.parse::<Token![,]>()?;
+    }
+    Ok(())
+}
+
+fn name(input: ParseStream) -> Result<LitStr> {
+    if input.peek(LitStr) {
+        return input.parse();
+    }
+    let ident = input.call(Ident::parse_any)?;
+    let text = ident.to_string();
+    Ok(LitStr::new(
+        text.strip_prefix("r#").unwrap_or(&text),
+        ident.span(),
+    ))
+}
+
+fn names(input: ParseStream) -> Result<Tokens> {
+    let mut values = Vec::new();
+    while !input.is_empty() {
+        values.push(name(input)?);
+        comma(input)?;
+    }
+    Ok(if values.is_empty() {
+        quote!(::std::iter::empty::<&str>())
+    } else {
+        quote!([#(#values),*])
+    })
+}
+
+fn columns(input: ParseStream, cx: &expr::Context) -> Result<Tokens> {
+    let mut values = Vec::new();
+    while !input.is_empty() {
+        let name = name(input)?;
+        input.parse::<Token![=]>()?;
+        let value = cx.expr(input, 0)?;
+        values.push(quote!((#name, #value)));
+        comma(input)?;
+    }
+    Ok(quote!([#(#values),*]))
+}
+
+fn pipeline(input: ParseStream, cx: &expr::Context) -> Result<Tokens> {
+    let mut result = source(input, false)?;
+    while !input.is_empty() {
+        input.parse::<Token![|]>()?;
+        input.parse::<Token![>]>()?;
+        let verb: Ident = input.parse()?;
+        let args;
+        parenthesized!(args in input);
+        let text = verb.to_string();
+        let values = match text.as_str() {
+            "select" | "select_any" | "drop" | "group_by" | "by" | "keyby" => names(&args)?,
+            "mutate" | "assign" | "summarise" | "j" => columns(&args, cx)?,
+            "filter" => {
+                let mut value = cx.expr(&args, 0)?;
+                while !args.is_empty() {
+                    comma(&args)?;
+                    if args.is_empty() {
+                        break;
+                    }
+                    let rhs = cx.expr(&args, 0)?;
+                    value = quote!((#value) & (#rhs));
+                }
+                value
+            }
+            "rename" => {
+                let mut pairs = Vec::new();
+                while !args.is_empty() {
+                    let new = name(&args)?;
+                    args.parse::<Token![=]>()?;
+                    let old = name(&args)?;
+                    pairs.push(quote!((#new, #old)));
+                    comma(&args)?;
+                }
+                quote!([#(#pairs),*])
+            }
+            "arrange" => {
+                let mut values = Vec::new();
+                let root = cx.root;
+                while !args.is_empty() {
+                    let (direction, column) = if args.peek(Ident) && args.peek2(token::Paren) {
+                        let direction: Ident = args.parse()?;
+                        if direction != "asc" && direction != "desc" {
+                            return Err(syn::Error::new(
+                                direction.span(),
+                                "arrange supports columns, asc(column), or desc(column)",
+                            ));
+                        }
+                        let inner;
+                        parenthesized!(inner in args);
+                        let column = name(&inner)?;
+                        end(&inner)?;
+                        (direction, column)
+                    } else {
+                        (Ident::new("asc", args.span()), name(&args)?)
+                    };
+                    values.push(quote!(#root::#direction(#column)));
+                    comma(&args)?;
+                }
+                quote!([#(#values),*])
+            }
+            "ungroup" | "collect" => {
+                end(&args)?;
+                if text == "collect" && !input.is_empty() {
+                    return Err(input.error("collect() must be the final pipeline stage"));
+                }
+                Tokens::new()
+            }
+            _ => return Err(syn::Error::new(verb.span(), "unsupported R pipeline verb")),
+        };
+        end(&args)?;
+        result = quote!(#result.#verb(#values));
+    }
+    Ok(result)
+}
+
+fn table(input: ParseStream, cx: &expr::Context) -> Result<Tokens> {
+    let source = source(input, true)?;
+    input.parse::<Token![,]>()?;
+    let root = cx.root;
+    let predicate = if input.peek(token::Bracket) || input.peek(Token![,]) {
+        if input.peek(Token![,]) {
+            input.parse::<Token![,]>()?;
+        }
+        quote!(#root::lit(true))
+    } else {
+        let predicate = cx.expr(input, 0)?;
+        input.parse::<Token![,]>()?;
+        predicate
+    };
+    let inner;
+    syn::bracketed!(inner in input);
+    let columns = columns(&inner, cx)?;
+    let mut result = quote!(#source.ungroup().filter(#predicate));
+    if !input.is_empty() {
+        input.parse::<Token![,]>()?;
+    }
+    if input.is_empty() {
+        return Ok(quote!(#result.j(#columns)));
+    }
+    let grouping: Ident = input.parse()?;
+    if grouping != "by" && grouping != "keyby" {
+        return Err(syn::Error::new(
+            grouping.span(),
+            "expected by=column or keyby=(columns)",
+        ));
+    }
+    input.parse::<Token![=]>()?;
+    let keys = if input.peek(token::Paren) {
+        let inner;
+        parenthesized!(inner in input);
+        names(&inner)?
+    } else {
+        let name = name(input)?;
+        quote!([#name])
+    };
+    comma(input)?;
+    end(input)?;
+    result = quote!(#result.#grouping(#keys).summarise(#columns));
+    Ok(result)
+}

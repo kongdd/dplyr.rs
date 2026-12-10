@@ -1,0 +1,471 @@
+//! 分组、列选择与管道操作；保留 dplyr / data.table 各自的规则。
+use crate::expr::{col, is_na, RExpr};
+use polars::prelude::{self as pl, IntoLazy, LazyFrame, Schema, SortMultipleOptions};
+pub use polars::prelude::{
+    Column, DataFrame, DataType, NamedFrom, PolarsError, PolarsResult, Series,
+};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GroupOrder {
+    Dplyr,
+    By,
+    KeyBy,
+}
+
+#[derive(Clone)]
+pub struct Frame {
+    plan: PolarsResult<LazyFrame>,
+    groups: Vec<String>,
+    order: GroupOrder,
+    row_marker: String,
+}
+
+pub struct Sort {
+    expr: RExpr,
+    descending: bool,
+}
+pub fn asc(name: &str) -> Sort {
+    Sort {
+        expr: col(name),
+        descending: false,
+    }
+}
+pub fn desc(name: &str) -> Sort {
+    Sort {
+        expr: col(name),
+        descending: true,
+    }
+}
+
+fn names<I, S>(values: I) -> Vec<String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let mut out = Vec::new();
+    for value in values {
+        if !out.iter().any(|v| v == value.as_ref()) {
+            out.push(value.as_ref().to_owned());
+        }
+    }
+    out
+}
+
+fn error(message: &'static str) -> PolarsError {
+    PolarsError::InvalidOperation(message.into())
+}
+
+fn schema(plan: &mut LazyFrame, hidden: &str) -> PolarsResult<Schema> {
+    Ok(plan
+        .collect_schema()?
+        .iter()
+        .filter(|(name, _)| name.as_str() != hidden)
+        .map(|(name, dtype)| (name.clone(), dtype.clone()))
+        .collect())
+}
+
+impl Frame {
+    pub fn new(mut data: DataFrame) -> Self {
+        let mut row_marker = "__r_rows".to_owned();
+        while data.column(&row_marker).is_ok() {
+            row_marker.push('_');
+        }
+        // Polars 的空列投影丢失行数；内部标记保证 select([]) 和后续 mutate 仍按原行数运行。
+        let marker = Series::new(row_marker.clone().into(), vec![true; data.height()]);
+        let plan = data
+            .with_column(marker.into())
+            .map(|_| ())
+            .map(|_| data.lazy());
+        Self {
+            plan,
+            groups: Vec::new(),
+            order: GroupOrder::Dplyr,
+            row_marker,
+        }
+    }
+
+    pub fn group_vars(&self) -> &[String] {
+        &self.groups
+    }
+
+    pub fn collect(self) -> PolarsResult<DataFrame> {
+        let mut data = self.plan?.collect()?;
+        data.drop_in_place(&self.row_marker)?;
+        Ok(data)
+    }
+
+    pub fn pipe<T>(self, f: impl FnOnce(Self) -> T) -> T {
+        f(self)
+    }
+
+    fn edit(mut self, f: impl FnOnce(LazyFrame, &str) -> PolarsResult<LazyFrame>) -> Self {
+        self.plan = self.plan.and_then(|plan| f(plan, &self.row_marker));
+        self
+    }
+
+    pub fn filter(self, predicate: RExpr) -> Self {
+        let groups = self.groups.clone();
+        self.edit(|mut plan, marker| {
+            let mut expr = predicate.resolve(&schema(&mut plan, marker)?)?;
+            if !groups.is_empty() {
+                expr = expr.over(groups.iter().map(pl::col).collect::<Vec<_>>())?;
+            }
+            Ok(plan.filter(expr))
+        })
+    }
+
+    pub fn select<I, S>(self, columns: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        let mut selected = names(columns);
+        let mut required: Vec<_> = self
+            .groups
+            .iter()
+            .filter(|g| !selected.contains(g))
+            .cloned()
+            .collect();
+        required.append(&mut selected);
+        self.edit(|mut plan, marker| {
+            let available = schema(&mut plan, marker)?;
+            for name in &required {
+                available.try_get(name)?;
+            }
+            let mut exprs: Vec<_> = required.iter().map(pl::col).collect();
+            exprs.push(pl::col(marker));
+            Ok(plan.select(exprs))
+        })
+    }
+
+    pub fn select_any<I, S>(mut self, columns: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        let columns = names(columns);
+        if let Ok(plan) = self.plan.as_mut() {
+            match schema(plan, &self.row_marker) {
+                Ok(s) => return self.select(columns.into_iter().filter(|name| s.contains(name))),
+                Err(e) => self.plan = Err(e),
+            }
+        }
+        self
+    }
+
+    /// dplyr mutate：新增/替换列按书写顺序求值，组内计算回填原行序。
+    pub fn mutate<'a>(self, columns: impl IntoIterator<Item = (&'a str, RExpr)>) -> Self {
+        let columns: Vec<_> = columns
+            .into_iter()
+            .map(|(name, e)| (name.to_owned(), e))
+            .collect();
+        let groups = self.groups.clone();
+        self.edit(|mut plan, marker| {
+            let initial = schema(&mut plan, marker)?;
+            let mut keys = groups.clone();
+            let mut frozen = Vec::new();
+            // 修改分组键时，本次 mutate 仍使用调用前的组；调用完成后新键才生效。
+            if columns.iter().any(|(name, _)| groups.contains(name)) {
+                for (i, key) in keys.iter_mut().enumerate() {
+                    let mut tmp = format!("{marker}_group_{i}");
+                    while initial.contains(&tmp) || columns.iter().any(|(n, _)| n == &tmp) {
+                        tmp.push('_');
+                    }
+                    plan = plan.with_column(pl::col(&*key).alias(&tmp));
+                    *key = tmp.clone();
+                    frozen.push(tmp);
+                }
+            }
+            for (name, expr) in columns {
+                if name == marker {
+                    return Err(error("reserved internal column name"));
+                }
+                let mut expr = expr.resolve(&schema(&mut plan, marker)?)?;
+                if !keys.is_empty() {
+                    expr = expr.over(keys.iter().map(pl::col).collect::<Vec<_>>())?;
+                }
+                plan = plan.with_column(expr.alias(name));
+            }
+            Ok(if frozen.is_empty() {
+                plan
+            } else {
+                plan.drop(pl::cols(frozen))
+            })
+        })
+    }
+
+    /// data.table 的一次批量 :=：所有右侧表达式读取本次赋值前的列。
+    pub fn assign<'a>(self, columns: impl IntoIterator<Item = (&'a str, RExpr)>) -> Self {
+        let groups = self.groups.clone();
+        self.edit(|mut plan, marker| {
+            let s = schema(&mut plan, marker)?;
+            let mut exprs = Vec::new();
+            for (name, expr) in columns {
+                if name == marker {
+                    return Err(error("reserved internal column name"));
+                }
+                let mut expr = expr.resolve(&s)?;
+                if !groups.is_empty() {
+                    expr = expr.over(groups.iter().map(pl::col).collect::<Vec<_>>())?;
+                }
+                exprs.push(expr.alias(name));
+            }
+            Ok(plan.with_columns(exprs))
+        })
+    }
+
+    pub fn drop<I, S>(self, columns: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        let removed = names(columns);
+        let groups = self.groups.clone();
+        self.edit(|mut plan, marker| {
+            if removed
+                .iter()
+                .any(|name| groups.contains(name) || name == marker)
+            {
+                return Err(error("cannot remove grouping columns; call ungroup first"));
+            }
+            let s = schema(&mut plan, marker)?;
+            for name in &removed {
+                s.try_get(name)?;
+            }
+            Ok(plan.drop(pl::cols(removed)))
+        })
+    }
+
+    pub fn rename<'a>(mut self, pairs: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
+        let mut unique: Vec<(&str, &str)> = Vec::new(); // (新名, 旧名)，同一旧名取最后一次。
+        for pair in pairs {
+            if let Some(existing) = unique.iter_mut().find(|p| p.1 == pair.1) {
+                *existing = pair;
+            } else {
+                unique.push(pair);
+            }
+        }
+        let pairs = unique;
+        for group in &mut self.groups {
+            if let Some((new, _)) = pairs.iter().find(|(_, old)| *old == group.as_str()) {
+                *group = (*new).to_owned();
+            }
+        }
+        self.edit(|mut plan, marker| {
+            let s = schema(&mut plan, marker)?;
+            for (new, old) in &pairs {
+                s.try_get(old)?;
+                if *new == marker {
+                    return Err(error("reserved internal column name"));
+                }
+            }
+            Ok(plan.rename(pairs.iter().map(|p| p.1), pairs.iter().map(|p| p.0), true))
+        })
+    }
+
+    pub fn relocate_before<I, S>(self, columns: I, anchor: &str) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        self.relocate(names(columns), anchor, false)
+    }
+
+    pub fn relocate_after<I, S>(self, columns: I, anchor: &str) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        self.relocate(names(columns), anchor, true)
+    }
+
+    fn relocate(self, selected: Vec<String>, anchor: &str, after: bool) -> Self {
+        self.edit(|mut plan, marker| {
+            let s = schema(&mut plan, marker)?;
+            for name in &selected {
+                s.try_get(name)?;
+            }
+            let original: Vec<_> = s.iter_names().map(|n| n.to_string()).collect();
+            let anchor_index = original
+                .iter()
+                .position(|n| n == anchor)
+                .ok_or_else(|| error("relocate anchor must be an existing column"))?;
+            let index = original[..anchor_index + usize::from(after)]
+                .iter()
+                .filter(|n| !selected.contains(n))
+                .count();
+            let mut order: Vec<_> = original
+                .into_iter()
+                .filter(|n| !selected.contains(n))
+                .collect();
+            order.splice(index..index, selected);
+            order.push(marker.to_owned());
+            Ok(plan.select(order.iter().map(pl::col).collect::<Vec<_>>()))
+        })
+    }
+
+    pub fn group_by<I, S>(self, keys: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        self.grouped(names(keys), GroupOrder::Dplyr)
+    }
+    pub fn by<I, S>(self, keys: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        self.grouped(names(keys), GroupOrder::By)
+    }
+    pub fn keyby<I, S>(self, keys: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        self.grouped(names(keys), GroupOrder::KeyBy)
+    }
+
+    fn grouped(mut self, groups: Vec<String>, order: GroupOrder) -> Self {
+        self.groups = groups.clone();
+        self.order = order;
+        self.edit(|mut plan, marker| {
+            let s = schema(&mut plan, marker)?;
+            for name in &groups {
+                s.try_get(name)?;
+            }
+            Ok(plan)
+        })
+    }
+
+    pub fn ungroup(mut self) -> Self {
+        self.groups.clear();
+        self
+    }
+
+    pub fn summarise<'a>(mut self, columns: impl IntoIterator<Item = (&'a str, RExpr)>) -> Self {
+        let groups = self.groups.clone();
+        let order = self.order;
+        if order == GroupOrder::Dplyr {
+            self.groups.pop();
+        } else {
+            self.groups.clear();
+        }
+        self.edit(|mut plan, marker| {
+            let s = schema(&mut plan, marker)?;
+            let mut seen = Vec::new();
+            let mut exprs = Vec::new();
+            for (name, expr) in columns {
+                if !expr.scalar {
+                    return Err(error("summarise requires one value per group"));
+                }
+                if name == marker || groups.iter().any(|key| key == name) || seen.contains(&name) {
+                    return Err(error(
+                        "summarise output names must be unique and distinct from group keys",
+                    ));
+                }
+                if expr.columns.iter().any(|c| seen.iter().any(|n| *n == c)) {
+                    return Err(error(
+                        "dependent summaries are not supported; use a following mutate",
+                    ));
+                }
+                exprs.push(expr.resolve(&s)?.alias(name));
+                seen.push(name);
+            }
+            exprs.push(pl::lit(true).alias(marker));
+            plan = if groups.is_empty() {
+                plan.select(exprs)
+            } else {
+                plan.group_by_stable(groups.iter().map(pl::col).collect::<Vec<_>>())
+                    .agg(exprs)
+            };
+            if order == GroupOrder::Dplyr && !groups.is_empty() {
+                plan = plan.sort(
+                    groups,
+                    SortMultipleOptions::default()
+                        .with_nulls_last(true)
+                        .with_maintain_order(true),
+                );
+            } else if order == GroupOrder::KeyBy && !groups.is_empty() {
+                let s = schema(&mut plan, marker)?;
+                let mut keys = Vec::new();
+                for name in groups {
+                    let e = pl::col(&name);
+                    if s.try_get(&name)?.is_float() {
+                        keys.push(
+                            pl::when(e.clone().is_null())
+                                .then(pl::lit(0))
+                                .when(e.clone().is_nan())
+                                .then(pl::lit(1))
+                                .otherwise(pl::lit(2)),
+                        );
+                    }
+                    keys.push(e);
+                }
+                plan = plan.sort_by_exprs(
+                    keys,
+                    SortMultipleOptions::default()
+                        .with_nulls_last(false)
+                        .with_maintain_order(true),
+                );
+            }
+            Ok(plan)
+        })
+    }
+
+    /// dplyr arrange：NA/NaN 同在末尾、相互稳定，升序与降序均如此。
+    pub fn arrange(self, order: impl IntoIterator<Item = Sort>) -> Self {
+        self.edit(|mut plan, marker| {
+            let s = schema(&mut plan, marker)?;
+            let mut keys = Vec::new();
+            let mut descending = Vec::new();
+            for sort in order {
+                let value = sort.expr.resolve(&s)?;
+                let missing = is_na(sort.expr).resolve(&s)?;
+                keys.push(pl::when(missing).then(pl::lit(pl::NULL)).otherwise(value));
+                descending.push(sort.descending);
+            }
+            Ok(plan.sort_by_exprs(
+                keys,
+                SortMultipleOptions::default()
+                    .with_order_descending_multi(descending)
+                    .with_nulls_last(true)
+                    .with_maintain_order(true),
+            ))
+        })
+    }
+
+    /// data.table 的 DT[i, j, by]：先筛行，再按首次出现的键分组汇总。
+    pub fn dt<'a, I, S>(
+        self,
+        i: RExpr,
+        j: impl IntoIterator<Item = (&'a str, RExpr)>,
+        by: I,
+    ) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        self.filter(i).by(by).summarise(j)
+    }
+
+    /// 单独计算列/向量表达式；例如 data.table 的 DT[, .(delta = diff(Q))]。
+    pub fn j<'a>(mut self, columns: impl IntoIterator<Item = (&'a str, RExpr)>) -> Self {
+        self.groups.clear();
+        self.edit(|mut plan, marker| {
+            let s = schema(&mut plan, marker)?;
+            let mut exprs = Vec::new();
+            for (name, expr) in columns {
+                if name == marker {
+                    return Err(error("reserved internal column name"));
+                }
+                exprs.push(expr.resolve(&s)?.alias(name));
+            }
+            if exprs.is_empty() {
+                return Err(error("empty j is unsupported; use select([])"));
+            }
+            // 在表达式计算后再加标记，不让原行数干扰 diff 等变长结果。
+            Ok(plan.select(exprs).with_column(pl::lit(true).alias(marker)))
+        })
+    }
+}

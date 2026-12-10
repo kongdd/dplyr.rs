@@ -1,0 +1,19 @@
+[package]
+name = "dplyr"
+version = "0.1.0"
+edition = "2021"
+description = "R-style dplyr and data.table pipelines for Rust"
+license = "MIT"
+repository = "https://github.com/kongdd/dplyr.rs"
+readme = "README.md"
+
+[dependencies]
+dplyr-macros = { path = "macros", version = "0.1.0" }
+polars = { version = "=0.55.2", default-features = false, features = ["lazy", "fmt", "cum_agg", "diff", "strings", "dtype-date", "dtype-datetime", "temporal", "concat_str"] }
+
+[profile.dev]
+debug = 0
+
+[workspace]
+members = ["macros"]
+resolver = "2"
