@@ -29,19 +29,20 @@ let d = data_table!(
     Q = [Some(1.0), Some(5.0), None, Some(f64::NAN), Some(9.0)],
 )?;
 let result = R! {
-    d
-    |> filter(Q > 2)
-    |> mutate(Q2 = Q * 2, Q3 = Q2 + 1)
-    |> group_by(site)
-    |> summarise(n = n(), Q_max = max(Q, na_rm = true),
-                 Q3_mean = mean(Q3, na_rm = true))
-    |> ungroup()
-    |> collect()
+    d |>
+        filter(Q > 2) |>
+        mutate(Q2 = Q * 2, Q3 = Q2 + 1) |>
+        group_by(site) |>
+        summarise(n = n(), Q_max = max(Q, na_rm = true),
+                  Q3_mean = mean(Q3, na_rm = true)) |>
+        ungroup() |>
+        collect()
 }?;
 ```
 
 结果为两行，依次是 `A: n=1,Q_max=5,Q3_mean=11` 和
 `C: n=1,Q_max=9,Q3_mean=19`。完整可执行例子在 `examples/pipeline.rs`。
+`|>` 推荐放在行尾，延续 R 的管道排版；换行与缩进不影响宏解析。
 
 data.table 的三个位置也有直接对应：
 
@@ -91,8 +92,8 @@ let result = R! { d |> filter(Q > @q_min) |> collect() }?;
 | `mutate(P=NULL)` | `drop(P)` | 删除普通列；删除分组键前先 ungroup |
 | `rename(Q_obs=Q)` | `rename(Q_obs = Q)` | 新名在前，同时更新分组键元数据 |
 | `group_by(site)` | `group_by(site)` | 汇总结果按键升序，字符按 C 顺序 |
-| `DT[,j,by=site]` | `by(site) |> summarise(...)` | 按键首次出现顺序输出 |
-| `DT[,j,keyby=site]` | `keyby(site) |> summarise(...)` | 键升序，缺测键在前 |
+| `DT[,j,by=site]` | `by(site) \|> summarise(...)` | 按键首次出现顺序输出 |
+| `DT[,j,keyby=site]` | `keyby(site) \|> summarise(...)` | 键升序，缺测键在前 |
 | `summarise(...)` | `summarise(name = expr, ...)` | 每组一行；dplyr 默认去掉最后一层分组 |
 | `ungroup()` | `ungroup()` | 移除分组元数据 |
 | `arrange(site,desc(Q))` | `arrange(site, desc(Q))` | NA/NaN 稳定置后，升降序都一样 |
@@ -140,10 +141,10 @@ let result = R! { d |> filter(Q > @q_min) |> collect() }?;
 
   ```rust
   R! {
-      d
-      |> summarise(total = sum(Q, na_rm = true))
-      |> ungroup()
-      |> mutate(twice = total * 2)
+      d |>
+          summarise(total = sum(Q, na_rm = true)) |>
+          ungroup() |>
+          mutate(twice = total * 2)
   }
   ```
 

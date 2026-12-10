@@ -17,18 +17,19 @@ let d = data_table!(site = ["A", "A", "B"], Q = [1.0, 5.0, 9.0])?;
 let q_min = 2.0;
 
 let result = R! {
-    d
-    |> filter(Q > @q_min)
-    |> mutate(Q2 = Q * 2, Q3 = Q2 + 1)
-    |> group_by(site)
-    |> summarise(Q_max = max(Q, na_rm = true), Q_mean = mean(Q3))
-    |> collect()
+    d |>
+        filter(Q > @q_min) |>
+        mutate(Q2 = Q * 2, Q3 = Q2 + 1) |>
+        group_by(site) |>
+        summarise(Q_max = max(Q, na_rm = true), Q_mean = mean(Q3)) |>
+        collect()
 }?;
 ```
 
 `Q`、`site` 等普通名称表示列；`@q_min` 表示外部 Rust 值，复杂外部表达式写
 `@(config.q_min)`。默认统计保留缺测，需要忽略时写 `na_rm = true`。
 `collect()` 放在管道最后；省略它时返回可继续组合的 `Frame`。
+管道统一采用 R 常用的行尾 `|>` 排版，后续操作缩进一级；换行和缩进不改变计算含义。
 
 ## data.table 风格与混用
 
@@ -36,10 +37,10 @@ let result = R! {
 use dplyr::{dt, R};
 
 let result = R! {
-    dt!(d, Q > 2, [Q_max = max(Q, na_rm = true)], by = site)
-    |> mutate(Q_max2 = Q_max * 2)
-    |> arrange(desc(Q_max))
-    |> collect()
+    dt!(d, Q > 2, [Q_max = max(Q, na_rm = true)], by = site) |>
+        mutate(Q_max2 = Q_max * 2) |>
+        arrange(desc(Q_max)) |>
+        collect()
 }?;
 ```
 
