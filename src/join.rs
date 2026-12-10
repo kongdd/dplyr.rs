@@ -25,47 +25,43 @@ pub fn join_right(x: &DataFrame, y: &DataFrame, by: &str) -> PolarsResult<DataFr
     join(x, y, by, JoinType::Right)
 }
 
-/// 从升序 Int64 坐标中选取闭区间内的行，并在左侧附上区间的指定列。
-/// 区间按起点升序排列；两侧各扩展 pad，重叠时只取一次，归入首个匹配区间。
+/// 按闭区间筛选行，并在左侧附上区间表中除边界以外的列。
+/// `by` 为（坐标列，区间起点列，区间终点列），均为非空 Int64。
+/// 坐标与起点升序排列；重叠时归入首个匹配区间。
 pub fn slice_ranges(
     x: &DataFrame,
-    on: &str,
     ranges: &DataFrame,
-    bounds: (&str, &str),
-    pad: i64,
-    labels: &[&str],
+    by: (&str, &str, &str),
 ) -> PolarsResult<DataFrame> {
+    let (on, start, end) = by;
     let points = x.column(on)?.i64()?.rechunk();
     polars_ensure!(points.null_count() == 0, ComputeError: "coordinates must be non-null");
     let points = points.cont_slice()?;
-    let starts = ranges.column(bounds.0)?.i64()?;
-    let ends = ranges.column(bounds.1)?.i64()?;
+    let starts = ranges.column(start)?.i64()?;
+    let ends = ranges.column(end)?.i64()?;
     polars_ensure!(points.is_sorted(), ComputeError: "coordinates must be sorted");
-    polars_ensure!(pad >= 0, ComputeError: "extension must be nonnegative");
     polars_ensure!(starts.null_count() == 0 && ends.null_count() == 0, ComputeError: "range bounds must be non-null");
     polars_ensure!(starts.into_no_null_iter().is_sorted(), ComputeError: "range starts must be sorted");
 
+    let labels = ranges.drop_many([start, end]);
     let mut rows = Vec::new();
     let mut ids = Vec::new();
     let mut next = 0;
     for (id, (a, b)) in starts.into_no_null_iter().zip(ends.into_no_null_iter()).enumerate() {
         polars_ensure!(a <= b, ComputeError: "range starts after its end");
-        let lo = next.max(points.partition_point(|&t| t < a.saturating_sub(pad)));
-        let hi = points.partition_point(|&t| t <= b.saturating_add(pad));
+        let lo = next.max(points.partition_point(|&t| t < a));
+        let hi = points.partition_point(|&t| t <= b);
         if lo < hi {
             rows.extend(lo as IdxSize..hi as IdxSize);
-            if !labels.is_empty() {
+            if labels.width() != 0 {
                 ids.extend(std::iter::repeat_n(id as IdxSize, hi - lo));
             }
             next = hi;
         }
     }
     let data = x.take(&IdxCa::from_vec("".into(), rows))?;
-    if labels.is_empty() {
+    if labels.width() == 0 {
         return Ok(data);
     }
-    ranges
-        .select(labels.iter().copied())?
-        .take(&IdxCa::from_vec("".into(), ids))?
-        .hstack(data.columns())
+    labels.take(&IdxCa::from_vec("".into(), ids))?.hstack(data.columns())
 }

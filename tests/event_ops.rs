@@ -43,15 +43,15 @@ fn outer_joins_expand_matches_and_fill_unmatched_rows() -> PolarsResult<()> {
 fn ranges_are_closed_and_first_match_wins() -> PolarsResult<()> {
     let x = data_table!(t = [1_i64, 2, 2, 3, 4, 5, 6])?.collect()?;
     let ranges = data_table!(a = [2_i64, 2, 5], b = [3_i64, 2, 5], id = [1, 2, 3])?.collect()?;
-    let apply = |ranges: &dplyr::DataFrame, pad, labels: &[&str]| {
-        slice_ranges(&x, "t", ranges, ("a", "b"), pad, labels)
-    };
-    let out = slice_ranges!(x, "t", ranges, ("a", "b"), 1, ["id"])?;
-    assert!(out.column("id")?.i32()?.into_no_null_iter().eq([1, 1, 1, 1, 1, 3, 3]));
-    assert!(apply(&ranges, 0, &[])?.column("t")?.i64()?.into_no_null_iter().eq([2, 2, 3, 5]));
-    assert_eq!(apply(&ranges.head(Some(0)), 0, &["id"])?.shape(), (0, 2));
-    assert!(apply(&ranges, -1, &[]).is_err());
+    let by = ("t", "a", "b");
+    let out = slice_ranges!(x, ranges, by)?;
+    assert!(out.column("id")?.i32()?.into_no_null_iter().eq([1, 1, 1, 3]));
+    assert!(out.column("t")?.i64()?.into_no_null_iter().eq([2, 2, 3, 5]));
+    assert_eq!(out.width(), 2);
+    assert_eq!(slice_ranges!(x, ranges.select(["a", "b"])?, by)?.shape(), (4, 1));
+    assert_eq!(slice_ranges!(x, ranges.head(Some(0)), by)?.shape(), (0, 2));
+
     let invalid = data_table!(a = [2_i64], b = [1_i64])?.collect()?;
-    assert!(apply(&invalid, 0, &[]).is_err());
+    assert!(slice_ranges(&x, &invalid, by).is_err());
     Ok(())
 }

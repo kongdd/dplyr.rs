@@ -32,11 +32,11 @@ macro_rules! dt {
     ($($tokens:tt)*) => { $crate::__dt_impl!($crate; $($tokens)*) };
 }
 
-/// 按闭区间取行，自动借用两张表和标签列表；调用后仍可使用原表。
+/// 按闭区间取行：传入两张表和（坐标列，起点列，终点列），原表仍可使用。
 #[macro_export]
 macro_rules! slice_ranges {
-    ($data:expr, $on:expr, $ranges:expr, $bounds:expr, $pad:expr, $labels:expr $(,)?) => {
-        $crate::slice_ranges(&$data, $on, &$ranges, $bounds, $pad, &$labels)
+    ($data:expr, $ranges:expr, $by:expr $(,)?) => {
+        $crate::slice_ranges(&$data, &$ranges, $by)
     };
 }
 

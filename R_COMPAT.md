@@ -158,7 +158,7 @@ let result = R! { d |> filter(Q > @q_min) |> collect() }?;
 - **across**：可作为 `mutate` 或 `summarise` 的唯一参数。支持单列、`c(Q, P)`、
   `everything()`、`where(is_numeric)`；后两者自动排除分组键。函数可写作 `mean` 或
   `~mean(.x, na_rm = true)`，输出沿用列名；不支持函数列表、`.names` 或完整 tidyselect。
-- **表连接**：`join_left(x, y, by)`、`join_right(x, y, by)` 和 `semi_join(x, y, by)` 支持单个同名键，缺测键相匹配。左右连接展开重复匹配；同名非键列保留左列名，右列加 `_right`。`slice_ranges` 支持升序 Int64 坐标与闭区间，重叠取首次匹配。
+- **表连接**：`join_left(x, y, by)`、`join_right(x, y, by)` 和 `semi_join(x, y, by)` 支持单个同名键，缺测键相匹配。左右连接展开重复匹配；同名非键列保留左列名，右列加 `_right`。`slice_ranges!(x, ranges, ("point", "start", "end"))` 支持升序 Int64 坐标与闭区间，重叠取首次匹配；区间表中除边界外的列附到结果中。
 - **尚未对接**：其余通用 join、完整 tidyselect/.SD、因子与 S3 属性、完整
   Date/POSIXct 与时区转换、lag(order_by)、data.table setorder/DT[order] 的全部规则。
   keyby 只保证输出次序，不建立 data.table 的物理索引。

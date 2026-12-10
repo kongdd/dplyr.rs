@@ -76,12 +76,14 @@ let result = R! {
 
 `join_left(&x, &y, "site")` 和 `join_right(&x, &y, "site")` 对两个 `DataFrame` 按同名键连接，分别保留左表或右表的全部行。
 
-[洪水划分实例](examples/flood_divide.rs)还用到两个表函数：`slice_ranges` 按闭区间取行，可附上场次标签；`semi_join` 按键筛选，不改变左表行序。
+[洪水划分实例](examples/flood_divide.rs)还用到两个表函数：`slice_ranges!(x, ranges, ("time", "start", "end"))` 按闭区间取行，并附上区间表中除边界外的列；`semi_join` 按键筛选，不改变左表行序。
 
 显式接口仍可用，如 `Frame::select`、`mutate`、`summarise`、`pipe`，便于动态构造查询。
 
 可用 R 的 `<-` 接收会返回 `Result` 的管道结果，不必在宏后写 `?`：
 `R! { out <- data |> filter(Q > 2) |> collect() }`。`out` 在当前作用域可用；失败时错误交给调用方，不会 panic。
+一个 `R!` 块可以连续写多条管道，用分号分隔，中间也可穿插 Rust 语句。
+以 `let` 开头时，变量留在块内，末尾值自动包成 `Ok`；`?` 和显式 `return` 仍作用于所在函数。
 
 `R!` 和 `dt!` 可直接使用 `DataFrame` 或 `Frame`，原表可反复使用，不必写 `&`、`copy()` 或 `Frame::new()`。
 `slice_ranges!` 和 `semi_join!` 同样可直接传表名。

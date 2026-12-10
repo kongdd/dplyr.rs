@@ -1,7 +1,18 @@
-//! 与 R 对齐的展示列和基准入口；不参与事件判定。
+//! 洪峰窗口、与 R 对齐的展示列及基准入口。
 use dplyr::Frame;
 use polars::prelude::*;
 use std::{env, time::Instant};
+
+pub(super) fn extend_windows(peaks: Frame, pad: i64) -> PolarsResult<DataFrame> {
+    polars_ensure!(pad >= 0, ComputeError: "extension must be nonnegative");
+    let mut windows = peaks.select(["date_beg", "date_end"]).collect()?;
+    for (name, offset) in [("date_beg", -pad), ("date_end", pad)] {
+        windows.try_apply(name, |s| {
+            Ok(s.i64()?.apply_values(|t| t.saturating_add(offset)).into_series())
+        })?;
+    }
+    Ok(windows)
+}
 
 pub(super) fn label_events(info: Frame) -> PolarsResult<DataFrame> {
     let mut info = info.collect()?;

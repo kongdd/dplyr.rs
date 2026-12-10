@@ -28,6 +28,32 @@ fn r_assignment_binds_success_and_returns_errors() -> PolarsResult<()> {
 }
 
 #[test]
+fn r_assignment_block_reuses_results_across_rust_statements() -> PolarsResult<()> {
+    let d = data_table!(id = [1, 2, 3])?;
+    R! {
+        selected <- d |> filter(id > 1) |> collect();
+        let cutoff = selected.height() as i32;
+        final_rows <- selected |> filter(id > @cutoff) |> collect()
+    }
+    assert_eq!(ids(&selected), [2, 3]);
+    assert_eq!(ids(&final_rows), [3]);
+    Ok(())
+}
+
+#[test]
+fn r_block_wraps_success_and_propagates_errors() {
+    let run = |name: &str| -> PolarsResult<DataFrame> {
+        R! {
+            let d = data_table!(id = [1, 2, 3])?;
+            selected <- d |> filter(id > 1) |> collect();
+            selected.select([name])?
+        }
+    };
+    assert_eq!(ids(&run("id").unwrap()), [2, 3]);
+    assert!(run("missing").is_err());
+}
+
+#[test]
 fn dataframes_enter_both_pipelines_directly() -> PolarsResult<()> {
     let d = data_table!(id = [1, 2, 3])?.collect()?;
     let a = R! { d |> filter(id > 1) |> collect() }?;

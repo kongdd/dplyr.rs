@@ -7,8 +7,8 @@ use quote::quote;
 use syn::{
     ext::IdentExt,
     parenthesized,
-    parse::{ParseStream, Parser},
-    token, Expr, Ident, LitStr, Result, Token,
+    parse::{discouraged::Speculative, ParseStream, Parser},
+    token, Expr, Ident, LitStr, Result, Stmt, Token,
 };
 
 #[proc_macro]
@@ -36,16 +36,53 @@ fn expand(input: TokenStream, dt: bool) -> TokenStream {
         if dt {
             return table(input, &cx);
         }
-        if input.peek(Ident) && input.peek2(Token![<]) && input.peek3(Token![-]) {
-            let name: Ident = input.parse()?;
-            input.parse::<Token![<]>()?;
-            input.parse::<Token![-]>()?;
-            let result = pipeline(input, &cx)?;
-            return Ok(quote!(let #name = (#result)?;));
+        if input.peek(Token![let]) {
+            let body = statements(input, &cx)?;
+            return Ok(quote!(::core::result::Result::Ok({ #body })));
         }
-        pipeline(input, &cx)
+        if is_assignment(input) {
+            statements(input, &cx)
+        } else {
+            pipeline(input, &cx)
+        }
     };
     parser.parse(input).unwrap_or_else(syn::Error::into_compile_error).into()
+}
+
+fn is_assignment(input: ParseStream) -> bool {
+    input.peek(Ident) && input.peek2(Token![<]) && input.peek3(Token![-])
+}
+
+fn statements(input: ParseStream, cx: &expr::Context) -> Result<Tokens> {
+    let mut output = Tokens::new();
+    while !input.is_empty() {
+        if !is_assignment(input) {
+            let ahead = input.fork();
+            let stmt = match ahead.parse::<Stmt>() {
+                Ok(stmt) => stmt,
+                Err(err) => {
+                    let tail: Expr = input.parse().map_err(|_| err)?;
+                    return Ok(quote!(#output #tail));
+                }
+            };
+            input.advance_to(&ahead);
+            output.extend(quote!(#stmt));
+            continue;
+        }
+        let name: Ident = input.parse()?;
+        input.parse::<Token![<]>()?;
+        input.parse::<Token![-]>()?;
+        let mut rhs = Tokens::new();
+        while !input.is_empty() && !input.peek(Token![;]) {
+            rhs.extend([input.parse::<TokenTree>()?]);
+        }
+        let result = (|rhs: ParseStream| pipeline(rhs, cx)).parse2(rhs)?;
+        output.extend(quote!(let #name = (#result)?;));
+        if !input.is_empty() {
+            input.parse::<Token![;]>()?;
+        }
+    }
+    Ok(output)
 }
 
 fn source(input: ParseStream, dt: bool, root: &Tokens) -> Result<Tokens> {
