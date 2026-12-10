@@ -1,9 +1,19 @@
 //! 用 R 风格语法操作 Rust 列式数据；保留 NA/NaN 与分组语义。
+/// 分析脚本的入口返回类型；可用 `?` 传递读写、解析和计算错误。
+pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+mod copy;
 mod expr;
 mod frame;
+mod io;
+mod join;
 
+pub use copy::{copy, deepcopy};
 pub use expr::*;
 pub use frame::*;
+pub use io::{auto_read, auto_write};
+pub use io::{auto_read as fread, auto_write as fwrite};
+pub use join::{join_left, join_right, semi_join, slice_ranges};
 
 #[doc(hidden)]
 pub use dplyr_macros::{dt_impl as __dt_impl, r_impl as __r_impl};
@@ -20,6 +30,22 @@ macro_rules! R {
 #[macro_export]
 macro_rules! dt {
     ($($tokens:tt)*) => { $crate::__dt_impl!($crate; $($tokens)*) };
+}
+
+/// 按闭区间取行，自动借用两张表和标签列表；调用后仍可使用原表。
+#[macro_export]
+macro_rules! slice_ranges {
+    ($data:expr, $on:expr, $ranges:expr, $bounds:expr, $pad:expr, $labels:expr $(,)?) => {
+        $crate::slice_ranges(&$data, $on, &$ranges, $bounds, $pad, &$labels)
+    };
+}
+
+/// 按同名键筛选左表；调用后仍可使用两张原表。
+#[macro_export]
+macro_rules! semi_join {
+    ($left:expr, $right:expr, $by:expr $(,)?) => {
+        $crate::semi_join(&$left, &$right, $by)
+    };
 }
 
 /// 构建列式数据表，支持 `name = values` 与 Polars 的字符串列名形式。

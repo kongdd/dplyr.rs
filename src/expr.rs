@@ -20,11 +20,7 @@ impl RExpr {
         columns: Vec<String>,
         build: impl Fn(&Schema) -> PolarsResult<Expr> + Send + Sync + 'static,
     ) -> Self {
-        Self {
-            builder: Arc::new(build),
-            scalar,
-            columns,
-        }
+        Self { builder: Arc::new(build), scalar, columns }
     }
 
     pub(crate) fn resolve(&self, schema: &Schema) -> PolarsResult<Expr> {
@@ -32,9 +28,7 @@ impl RExpr {
     }
 
     fn map(self, f: impl Fn(Expr, &Schema) -> PolarsResult<Expr> + Send + Sync + 'static) -> Self {
-        Self::new(self.scalar, self.columns.clone(), move |s| {
-            f(self.resolve(s)?, s)
-        })
+        Self::new(self.scalar, self.columns.clone(), move |s| f(self.resolve(s)?, s))
     }
 
     fn binary(
@@ -43,12 +37,7 @@ impl RExpr {
         f: impl Fn(Expr, Expr, &Schema) -> PolarsResult<Expr> + Send + Sync + 'static,
     ) -> Self {
         let mut columns = self.columns.clone();
-        columns.extend(
-            rhs.columns
-                .iter()
-                .filter(|c| !self.columns.contains(c))
-                .cloned(),
-        );
+        columns.extend(rhs.columns.iter().filter(|c| !self.columns.contains(c)).cloned());
         Self::new(self.scalar && rhs.scalar, columns, move |s| {
             f(self.resolve(s)?, rhs.resolve(s)?, s)
         })
@@ -86,9 +75,7 @@ impl RExpr {
     }
 
     pub fn fill_na(self, value: Self) -> Self {
-        self.binary(value, |x, value, s| {
-            Ok(when(missing(&x, s)?).then(value).otherwise(x))
-        })
+        self.binary(value, |x, value, s| Ok(when(missing(&x, s)?).then(value).otherwise(x)))
     }
 }
 
@@ -102,15 +89,31 @@ pub fn col(name: &str) -> RExpr {
 
 pub fn lit(value: impl Literal) -> RExpr {
     let value = value.lit();
-    let scalar = !matches!(
-        &value,
-        Expr::Literal(LiteralValue::Series(_) | LiteralValue::Range(_))
-    );
+    let scalar = !matches!(&value, Expr::Literal(LiteralValue::Series(_) | LiteralValue::Range(_)));
     RExpr::new(scalar, vec![], move |_| Ok(value.clone()))
 }
 
 pub fn n() -> RExpr {
     RExpr::new(true, vec![], |_| Ok(pl::len()))
+}
+
+/// 按当前行序取首尾值（保留原类型和缺测）；空组返回 null。
+pub fn first(x: RExpr) -> RExpr {
+    let mut out = x.map(|x, _| Ok(x.first()));
+    out.scalar = true;
+    out
+}
+
+pub fn last(x: RExpr) -> RExpr {
+    let mut out = x.map(|x, _| Ok(x.last()));
+    out.scalar = true;
+    out
+}
+
+/// 升序坐标中，相邻差严格超过 max_gap 才另起一组；缺测单独成组。
+pub fn gap_id(x: RExpr, max_gap: impl Into<RExpr>) -> RExpr {
+    let prev = lag(x.clone(), 1);
+    cumsum(is_na(x.clone()) | is_na(prev.clone()) | (x - prev).gt(max_gap))
 }
 
 fn missing(x: &Expr, s: &Schema) -> PolarsResult<Expr> {
@@ -125,11 +128,7 @@ fn numeric(x: Expr, s: &Schema) -> PolarsResult<Expr> {
     let field = x.to_field(s)?;
     let dtype = field.dtype();
     if dtype.is_primitive_numeric() || matches!(dtype, DataType::Boolean | DataType::Null) {
-        Ok(if dtype.is_bool() {
-            x.cast(DataType::Int64)
-        } else {
-            x
-        })
+        Ok(if dtype.is_bool() { x.cast(DataType::Int64) } else { x })
     } else {
         Err(PolarsError::InvalidOperation(
             format!("expected numeric or logical expression, found {dtype}").into(),
@@ -139,9 +138,7 @@ fn numeric(x: Expr, s: &Schema) -> PolarsResult<Expr> {
 
 fn logical(x: Expr, s: &Schema) -> PolarsResult<Expr> {
     let x = numeric(x, s)?;
-    Ok(when(missing(&x, s)?)
-        .then(pl::lit(NULL))
-        .otherwise(x.cast(DataType::Boolean)))
+    Ok(when(missing(&x, s)?).then(pl::lit(NULL)).otherwise(x.cast(DataType::Boolean)))
 }
 
 pub fn is_na(x: RExpr) -> RExpr {
@@ -182,9 +179,9 @@ fn summarise(x: RExpr, na_rm: bool, operation: Summary) -> RExpr {
         }
         Ok(match operation {
             // 对齐本次 R/base 对照：sum 保留最先遇到的 NA 或 NaN。
-            Summary::Sum => when(missing.clone().any(false))
-                .then(x.filter(missing).first())
-                .otherwise(value),
+            Summary::Sum => {
+                when(missing.clone().any(false)).then(x.filter(missing).first()).otherwise(value)
+            }
             _ => when(x.clone().is_null().any(false))
                 .then(pl::lit(NULL))
                 .when(x.is_nan().any(false))
@@ -212,10 +209,7 @@ pub fn max(x: RExpr, na_rm: bool) -> RExpr {
 pub fn paste(x: RExpr, collapse: &str) -> RExpr {
     let collapse = collapse.to_owned();
     let mut result = x.map(move |x, _| {
-        Ok(x.cast(DataType::String)
-            .fill_null(pl::lit("NA"))
-            .str()
-            .join(&collapse, false))
+        Ok(x.cast(DataType::String).fill_null(pl::lit("NA")).str().join(&collapse, false))
     });
     result.scalar = true;
     result
@@ -224,9 +218,7 @@ pub fn paste(x: RExpr, collapse: &str) -> RExpr {
 fn shift(x: RExpr, n: i64, forward: bool) -> RExpr {
     let mut result = x.map(move |x, _| {
         if n < 0 {
-            return Err(PolarsError::InvalidOperation(
-                "lag/lead requires n >= 0".into(),
-            ));
+            return Err(PolarsError::InvalidOperation("lag/lead requires n >= 0".into()));
         }
         Ok(x.shift(pl::lit(if forward { -n } else { n })))
     });
@@ -260,9 +252,7 @@ pub fn lag_default(x: RExpr, n: i64, default: RExpr) -> RExpr {
 pub fn diff(x: RExpr, lag: i64) -> RExpr {
     let mut result = x.map(move |x, s| {
         if lag <= 0 {
-            return Err(PolarsError::InvalidOperation(
-                "diff requires lag > 0".into(),
-            ));
+            return Err(PolarsError::InvalidOperation("diff requires lag > 0".into()));
         }
         let x = numeric(x, s)?;
         Ok((x.clone() - x.shift(pl::lit(lag))).slice(pl::lit(lag), pl::len()))
@@ -275,9 +265,7 @@ pub fn cumsum(x: RExpr) -> RExpr {
     let mut result = x.map(|x, s| {
         let x = numeric(x, s)?.cast(DataType::Float64);
         let null_seen = x.clone().is_null().cum_max(false);
-        Ok(when(null_seen)
-            .then(pl::lit(NULL))
-            .otherwise(x.fill_null(pl::lit(0.0)).cum_sum(false)))
+        Ok(when(null_seen).then(pl::lit(NULL)).otherwise(x.fill_null(pl::lit(0.0)).cum_sum(false)))
     });
     result.scalar = false;
     result

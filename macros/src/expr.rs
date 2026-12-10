@@ -7,6 +7,7 @@ use syn::{
 
 pub(crate) struct Context<'a> {
     pub root: &'a Tokens,
+    pub across_column: Option<&'a Ident>,
 }
 
 impl Context<'_> {
@@ -75,6 +76,14 @@ impl Context<'_> {
             super::end(&inner)?;
             return Ok(value);
         }
+        if input.peek(Token![.]) {
+            input.parse::<Token![.]>()?;
+            let x: Ident = input.parse()?;
+            if let Some(column) = self.across_column.filter(|_| x == "x") {
+                return Ok(quote!(#root::col(#column)));
+            }
+            return Err(syn::Error::new(x.span(), "expected .x in an across formula"));
+        }
         if input.peek(Token![@]) {
             let value = external(input)?;
             return Ok(quote!(#root::lit(#value)));
@@ -130,19 +139,21 @@ impl Context<'_> {
             super::end(input)?;
             return Ok(quote!(#root::col(#name)));
         }
+        if name == "gap_id" {
+            let x = self.expr(input, 0)?;
+            input.parse::<Token![,]>()?;
+            let gap = self.expr(input, 0)?;
+            super::end(input)?;
+            return Ok(quote!(#root::gap_id(#x, #gap)));
+        }
         let allowed: &[&str] = match name.as_str() {
             "sum" | "mean" | "min" | "max" => &["na_rm"],
             "lag" => &["n", "default"],
             "lead" => &["n"],
             "diff" => &["lag"],
             "paste" => &["collapse"],
-            "is_na" | "is_nan" | "cumsum" => &[],
-            _ => {
-                return Err(syn::Error::new(
-                    function.span(),
-                    "unsupported R expression function",
-                ))
-            }
+            "is_na" | "is_nan" | "cumsum" | "first" | "last" => &[],
+            _ => return Err(syn::Error::new(function.span(), "unsupported R expression function")),
         };
         let value = self.expr(input, 0)?;
         let mut options = BTreeMap::new();
@@ -163,11 +174,7 @@ impl Context<'_> {
             if !allowed.contains(&key.as_str()) || options.contains_key(&key) {
                 return Err(input.error("unknown or repeated function argument"));
             }
-            let option = if key == "default" {
-                self.expr(input, 0)?
-            } else {
-                scalar(input)?
-            };
+            let option = if key == "default" { self.expr(input, 0)? } else { scalar(input)? };
             options.insert(key, option);
         }
         Ok(match name.as_str() {
@@ -221,15 +228,9 @@ fn scalar(input: ParseStream) -> Result<Tokens> {
         if input.peek(Lit) {
             let value: Lit = input.parse()?;
             if sign.is_some() && !matches!(value, Lit::Int(_) | Lit::Float(_)) {
-                return Err(syn::Error::new_spanned(
-                    value,
-                    "a sign requires a numeric literal",
-                ));
+                return Err(syn::Error::new_spanned(value, "a sign requires a numeric literal"));
             }
-            if !matches!(
-                value,
-                Lit::Int(_) | Lit::Float(_) | Lit::Str(_) | Lit::Bool(_)
-            ) {
+            if !matches!(value, Lit::Int(_) | Lit::Float(_) | Lit::Str(_) | Lit::Bool(_)) {
                 return Err(syn::Error::new_spanned(value, "unsupported scalar literal"));
             }
             // Rust 不支持前缀 +；标量参数中的 +literal 直接消去。
@@ -285,7 +286,7 @@ mod tests {
     fn parse(input: &str) -> Result<String> {
         let root = quote!(crate);
         let parser = |input: ParseStream| {
-            let result = Context { root: &root }.expr(input, 0)?;
+            let result = Context { root: &root, across_column: None }.expr(input, 0)?;
             crate::end(input)?;
             Ok(result.to_string())
         };

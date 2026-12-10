@@ -2,27 +2,64 @@ use dplyr::{data_table, dt, R};
 use dplyr::{DataFrame, DataType, PolarsResult};
 
 fn ids(data: &DataFrame) -> Vec<i32> {
-    data.column("id")
-        .unwrap()
-        .i32()
-        .unwrap()
-        .into_no_null_iter()
-        .collect()
+    data.column("id").unwrap().i32().unwrap().into_no_null_iter().collect()
 }
 
 fn numbers(data: &DataFrame, name: &str) -> Vec<Option<f64>> {
-    data.column(name)
-        .unwrap()
-        .cast(&DataType::Float64)
-        .unwrap()
-        .f64()
-        .unwrap()
-        .iter()
-        .collect()
+    data.column(name).unwrap().cast(&DataType::Float64).unwrap().f64().unwrap().iter().collect()
 }
 
 fn sites(data: &DataFrame) -> Vec<Option<&str>> {
     data.column("site").unwrap().str().unwrap().iter().collect()
+}
+
+#[test]
+fn r_assignment_binds_success_and_returns_errors() -> PolarsResult<()> {
+    let d = data_table!(id = [1, 2, 3])?;
+    R! { selected <- d.clone() |> filter(id > 1) |> collect() }
+    assert_eq!(ids(&selected), [2, 3]);
+
+    let invalid = || -> PolarsResult<DataFrame> {
+        R! { selected <- d |> select(missing) |> collect() }
+        Ok(selected)
+    };
+    assert!(invalid().is_err());
+    Ok(())
+}
+
+#[test]
+fn dataframes_enter_both_pipelines_directly() -> PolarsResult<()> {
+    let d = data_table!(id = [1, 2, 3])?.collect()?;
+    let a = R! { d |> filter(id > 1) |> collect() }?;
+    let b = dt!(d, id > 1, [id = id]).collect()?;
+    assert_eq!(ids(&d), [1, 2, 3]);
+    assert_eq!(ids(&a), [2, 3]);
+    assert_eq!(ids(&a), ids(&b));
+    Ok(())
+}
+
+#[test]
+fn across_selects_non_group_columns_and_shares_input() -> PolarsResult<()> {
+    let d = data_table!(
+        g = [1, 1, 2],
+        x = [Some(2.0), None, Some(4.0)],
+        y = [3, 5, 7],
+        site = ["A", "A", "B"]
+    )?;
+    let out = R! {d.clone() |> group_by(g) |>
+    summarise(across(where(is_numeric), ~mean(.x, na_rm = true))) |> collect()}?;
+    assert!(out.get_column_names().iter().map(|n| n.as_str()).eq(["g", "x", "y"]));
+    assert_eq!(numbers(&out, "x"), [Some(2.0), Some(4.0)]);
+    assert_eq!(numbers(&out, "y"), [Some(4.0), Some(7.0)]);
+
+    let out = R! {d.clone() |> mutate(across(c(y, x), ~.x + y)) |> collect()}?;
+    assert_eq!(numbers(&out, "x"), [Some(5.0), None, Some(11.0)]);
+    let out = R! {d.clone() |> select(g, y) |> group_by(g) |>
+    mutate(across(everything(), mean)) |> collect()}?;
+    assert_eq!(numbers(&out, "y"), [Some(4.0), Some(4.0), Some(7.0)]);
+    assert!(R! {d.clone() |> group_by(g) |> mutate(across(g, mean)) |> collect()}.is_err());
+    assert!(R! {d |> summarise(across(missing, mean)) |> collect()}.is_err());
+    Ok(())
 }
 
 #[test]
@@ -94,11 +131,7 @@ fn external_values_are_explicit_even_when_a_column_has_the_same_name() -> Polars
     }
     let cutoff = 6.0;
     let cfg = Config { cutoff: 1.0 };
-    let d = data_table!(
-        id = [1_i32, 2, 3],
-        Q = [2.0, 5.0, 9.0],
-        cutoff = [3.0, 4.0, 10.0]
-    )?;
+    let d = data_table!(id = [1_i32, 2, 3], Q = [2.0, 5.0, 9.0], cutoff = [3.0, 4.0, 10.0])?;
     let external = d.clone();
     let expression = d.clone();
     let a = R! {d |> filter(Q > cutoff)}.collect()?;
@@ -124,10 +157,7 @@ fn mutate_is_sequential_and_assign_reads_the_original_columns() -> PolarsResult<
     assert_eq!(numbers(&a, "Q2"), [Some(4.0), Some(6.0)]);
     assert_eq!(numbers(&b, "Q2"), [Some(2.0), Some(4.0)]);
     assert_eq!(
-        a.get_column_names()
-            .iter()
-            .map(|n| n.as_str())
-            .collect::<Vec<_>>(),
+        a.get_column_names().iter().map(|n| n.as_str()).collect::<Vec<_>>(),
         ["id", "Q", "Q2"]
     );
     // One mutate call freezes its original groups even when the group key changes.
@@ -141,10 +171,7 @@ fn mutate_is_sequential_and_assign_reads_the_original_columns() -> PolarsResult<
 fn unary_negation_preserves_signed_zero() -> PolarsResult<()> {
     let d = data_table!(Q = [Some(0.0), Some(-0.0), None])?;
     let data = R! {d |> mutate(inverse = 1 / (-Q), literal = 1 / (-0.0))}.collect()?;
-    assert_eq!(
-        numbers(&data, "inverse"),
-        [Some(f64::NEG_INFINITY), Some(f64::INFINITY), None]
-    );
+    assert_eq!(numbers(&data, "inverse"), [Some(f64::NEG_INFINITY), Some(f64::INFINITY), None]);
     assert_eq!(numbers(&data, "literal"), [Some(f64::NEG_INFINITY); 3]);
     Ok(())
 }
@@ -198,20 +225,11 @@ fn grouped_select_rename_and_arrange_preserve_metadata() -> PolarsResult<()> {
     assert_eq!(result.group_vars(), &["station".to_owned()]);
     let data = result.collect()?;
     assert_eq!(
-        data.get_column_names()
-            .iter()
-            .map(|n| n.as_str())
-            .collect::<Vec<_>>(),
+        data.get_column_names().iter().map(|n| n.as_str()).collect::<Vec<_>>(),
         ["station", "year", "total"]
     );
-    assert_eq!(
-        numbers(&data, "year"),
-        [Some(2021.0), Some(2020.0), Some(2021.0), Some(2020.0)]
-    );
-    assert_eq!(
-        numbers(&data, "total"),
-        [Some(7.0), Some(5.0), Some(6.0), Some(4.0)]
-    );
+    assert_eq!(numbers(&data, "year"), [Some(2021.0), Some(2020.0), Some(2021.0), Some(2020.0)]);
+    assert_eq!(numbers(&data, "total"), [Some(7.0), Some(5.0), Some(6.0), Some(4.0)]);
     Ok(())
 }
 

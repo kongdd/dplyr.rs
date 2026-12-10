@@ -134,24 +134,15 @@ fn check(case: &str) {
     assert!(!expected.is_empty(), "missing R oracle for {case}");
     let frame = frame(case).unwrap();
     if expected.iter().any(|row| row[3] == "error") {
-        assert!(
-            frame.collect().is_err(),
-            "{case}: R rejected this operation"
-        );
+        assert!(frame.collect().is_err(), "{case}: R rejected this operation");
         return;
     }
     let groups = frame.group_vars().join("|");
     let data = frame.collect().unwrap_or_else(|e| panic!("{case}: {e}"));
-    let columns: Vec<_> = expected
-        .iter()
-        .filter(|r| r[3].starts_with("schema:"))
-        .map(|r| r[2])
-        .collect();
-    let actual_columns: Vec<_> = data
-        .get_column_names()
-        .iter()
-        .map(|name| name.to_string())
-        .collect();
+    let columns: Vec<_> =
+        expected.iter().filter(|r| r[3].starts_with("schema:")).map(|r| r[2]).collect();
+    let actual_columns: Vec<_> =
+        data.get_column_names().iter().map(|name| name.to_string()).collect();
     assert_eq!(actual_columns, columns, "{case}: column order");
     for row in expected {
         let index: usize = row[1].parse().unwrap();
@@ -159,7 +150,9 @@ fn check(case: &str) {
         let tag = row[3];
         let value = row[4];
         match tag {
-            "height" => assert_eq!(data.height(), value.parse().unwrap(), "{case}: height"),
+            "height" => {
+                assert_eq!(data.height(), value.parse::<usize>().unwrap(), "{case}: height")
+            }
             "groups" => assert_eq!(groups, value, "{case}: grouping metadata"),
             "schema:integer" | "schema:double" => {
                 assert!(
@@ -170,10 +163,7 @@ fn check(case: &str) {
             "schema:character" => assert_eq!(data.column(name).unwrap().dtype(), &DataType::String),
             "schema:logical" => assert_eq!(data.column(name).unwrap().dtype(), &DataType::Boolean),
             "na" => assert!(
-                matches!(
-                    data.column(name).unwrap().get(index - 1).unwrap(),
-                    AnyValue::Null
-                ),
+                matches!(data.column(name).unwrap().get(index - 1).unwrap(), AnyValue::Null),
                 "{case}: [{index}, {name}] must be NA, not NaN"
             ),
             "character" => assert_eq!(
@@ -264,10 +254,7 @@ fn dependent_summaries_require_an_explicit_following_mutate() {
     let result = summary_data()
         .unwrap()
         .group_by(["site"])
-        .summarise([
-            ("total", sum(col("Q"), true)),
-            ("twice", col("total") * 2.0),
-        ])
+        .summarise([("total", sum(col("Q"), true)), ("twice", col("total") * 2.0)])
         .collect();
     assert!(result.is_err());
 }

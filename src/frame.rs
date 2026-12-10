@@ -5,6 +5,22 @@ pub use polars::prelude::{
     Column, DataFrame, DataType, NamedFrom, PolarsError, PolarsResult, Series,
 };
 
+/// 对应 R 的 `name %in% names(data)`，只检查列名，不读取列值。
+pub fn has_name(data: &DataFrame, name: &str) -> bool {
+    data.get_column_index(name).is_some()
+}
+
+pub trait DataFrameExt {
+    /// 检查表中是否有该列。
+    fn has_name(&self, name: &str) -> bool;
+}
+
+impl DataFrameExt for DataFrame {
+    fn has_name(&self, name: &str) -> bool {
+        has_name(self, name)
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum GroupOrder {
     Dplyr,
@@ -20,21 +36,22 @@ pub struct Frame {
     row_marker: String,
 }
 
+/// 列选择器只匹配用户列；across 不选择分组键。
+pub enum Across<'a> {
+    Names(&'a [&'a str]),
+    Everything,
+    Numeric,
+}
+
 pub struct Sort {
     expr: RExpr,
     descending: bool,
 }
 pub fn asc(name: &str) -> Sort {
-    Sort {
-        expr: col(name),
-        descending: false,
-    }
+    Sort { expr: col(name), descending: false }
 }
 pub fn desc(name: &str) -> Sort {
-    Sort {
-        expr: col(name),
-        descending: true,
-    }
+    Sort { expr: col(name), descending: true }
 }
 
 fn names<I, S>(values: I) -> Vec<String>
@@ -64,6 +81,32 @@ fn schema(plan: &mut LazyFrame, hidden: &str) -> PolarsResult<Schema> {
         .collect())
 }
 
+impl From<DataFrame> for Frame {
+    fn from(data: DataFrame) -> Self {
+        Self::new(data)
+    }
+}
+
+impl From<&DataFrame> for Frame {
+    fn from(data: &DataFrame) -> Self {
+        Self::new(data.clone())
+    }
+}
+
+impl From<&Frame> for Frame {
+    fn from(frame: &Frame) -> Self {
+        frame.clone()
+    }
+}
+
+impl TryFrom<Frame> for DataFrame {
+    type Error = PolarsError;
+
+    fn try_from(frame: Frame) -> PolarsResult<Self> {
+        frame.collect()
+    }
+}
+
 impl Frame {
     pub fn new(mut data: DataFrame) -> Self {
         let mut row_marker = "__r_rows".to_owned();
@@ -72,16 +115,8 @@ impl Frame {
         }
         // Polars 的空列投影丢失行数；内部标记保证 select([]) 和后续 mutate 仍按原行数运行。
         let marker = Series::new(row_marker.clone().into(), vec![true; data.height()]);
-        let plan = data
-            .with_column(marker.into())
-            .map(|_| ())
-            .map(|_| data.lazy());
-        Self {
-            plan,
-            groups: Vec::new(),
-            order: GroupOrder::Dplyr,
-            row_marker,
-        }
+        let plan = data.with_column(marker.into()).map(|_| ()).map(|_| data.lazy());
+        Self { plan, groups: Vec::new(), order: GroupOrder::Dplyr, row_marker }
     }
 
     pub fn group_vars(&self) -> &[String] {
@@ -120,12 +155,8 @@ impl Frame {
         S: AsRef<str>,
     {
         let mut selected = names(columns);
-        let mut required: Vec<_> = self
-            .groups
-            .iter()
-            .filter(|g| !selected.contains(g))
-            .cloned()
-            .collect();
+        let mut required: Vec<_> =
+            self.groups.iter().filter(|g| !selected.contains(g)).cloned().collect();
         required.append(&mut selected);
         self.edit(|mut plan, marker| {
             let available = schema(&mut plan, marker)?;
@@ -153,12 +184,45 @@ impl Frame {
         self
     }
 
+    #[doc(hidden)]
+    pub fn with_across(
+        mut self,
+        selection: Across<'_>,
+        apply: impl FnOnce(Self, &[String]) -> Self,
+    ) -> Self {
+        let Ok(plan) = self.plan.as_mut() else {
+            return self;
+        };
+        let selected = schema(plan, &self.row_marker).and_then(|s| {
+            if let Across::Names(columns) = selection {
+                for &column in columns {
+                    s.try_get(column)?;
+                    if self.groups.iter().any(|key| key == column) {
+                        return Err(error("across cannot select a grouping column"));
+                    }
+                }
+                return Ok(names(columns));
+            }
+            Ok(s.iter()
+                .filter(|(name, dtype)| {
+                    !self.groups.iter().any(|key| key == name.as_str())
+                        && (matches!(selection, Across::Everything) || dtype.is_primitive_numeric())
+                })
+                .map(|(name, _)| name.to_string())
+                .collect())
+        });
+        match selected {
+            Ok(columns) => apply(self, &columns),
+            Err(e) => {
+                self.plan = Err(e);
+                self
+            }
+        }
+    }
+
     /// dplyr mutate：新增/替换列按书写顺序求值，组内计算回填原行序。
     pub fn mutate<'a>(self, columns: impl IntoIterator<Item = (&'a str, RExpr)>) -> Self {
-        let columns: Vec<_> = columns
-            .into_iter()
-            .map(|(name, e)| (name.to_owned(), e))
-            .collect();
+        let columns: Vec<_> = columns.into_iter().map(|(name, e)| (name.to_owned(), e)).collect();
         let groups = self.groups.clone();
         self.edit(|mut plan, marker| {
             let initial = schema(&mut plan, marker)?;
@@ -186,11 +250,7 @@ impl Frame {
                 }
                 plan = plan.with_column(expr.alias(name));
             }
-            Ok(if frozen.is_empty() {
-                plan
-            } else {
-                plan.drop(pl::cols(frozen))
-            })
+            Ok(if frozen.is_empty() { plan } else { plan.drop(pl::cols(frozen)) })
         })
     }
 
@@ -222,10 +282,7 @@ impl Frame {
         let removed = names(columns);
         let groups = self.groups.clone();
         self.edit(|mut plan, marker| {
-            if removed
-                .iter()
-                .any(|name| groups.contains(name) || name == marker)
-            {
+            if removed.iter().any(|name| groups.contains(name) || name == marker) {
                 return Err(error("cannot remove grouping columns; call ungroup first"));
             }
             let s = schema(&mut plan, marker)?;
@@ -294,10 +351,8 @@ impl Frame {
                 .iter()
                 .filter(|n| !selected.contains(n))
                 .count();
-            let mut order: Vec<_> = original
-                .into_iter()
-                .filter(|n| !selected.contains(n))
-                .collect();
+            let mut order: Vec<_> =
+                original.into_iter().filter(|n| !selected.contains(n)).collect();
             order.splice(index..index, selected);
             order.push(marker.to_owned());
             Ok(plan.select(order.iter().map(pl::col).collect::<Vec<_>>()))
@@ -376,15 +431,12 @@ impl Frame {
             plan = if groups.is_empty() {
                 plan.select(exprs)
             } else {
-                plan.group_by_stable(groups.iter().map(pl::col).collect::<Vec<_>>())
-                    .agg(exprs)
+                plan.group_by_stable(groups.iter().map(pl::col).collect::<Vec<_>>()).agg(exprs)
             };
             if order == GroupOrder::Dplyr && !groups.is_empty() {
                 plan = plan.sort(
                     groups,
-                    SortMultipleOptions::default()
-                        .with_nulls_last(true)
-                        .with_maintain_order(true),
+                    SortMultipleOptions::default().with_nulls_last(true).with_maintain_order(true),
                 );
             } else if order == GroupOrder::KeyBy && !groups.is_empty() {
                 let s = schema(&mut plan, marker)?;
@@ -404,9 +456,7 @@ impl Frame {
                 }
                 plan = plan.sort_by_exprs(
                     keys,
-                    SortMultipleOptions::default()
-                        .with_nulls_last(false)
-                        .with_maintain_order(true),
+                    SortMultipleOptions::default().with_nulls_last(false).with_maintain_order(true),
                 );
             }
             Ok(plan)

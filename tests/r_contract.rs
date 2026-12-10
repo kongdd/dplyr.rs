@@ -11,10 +11,7 @@ fn mutate_freezes_current_groups_until_the_call_finishes() -> PolarsResult<()> {
         data.column("old_total")?.f64()?.iter().collect::<Vec<_>>(),
         [Some(4.0), Some(30.0), Some(4.0), Some(30.0)]
     );
-    assert_eq!(
-        data.column("new_total")?.f64()?.iter().collect::<Vec<_>>(),
-        vec![Some(34.0); 4]
-    );
+    assert_eq!(data.column("new_total")?.f64()?.iter().collect::<Vec<_>>(), vec![Some(34.0); 4]);
     Ok(())
 }
 
@@ -23,10 +20,7 @@ fn empty_projection_remains_a_table_for_later_operations() -> PolarsResult<()> {
     let empty = data_table!("x" => [1, 2, 3])?.select([] as [&str; 0]);
     assert_eq!(empty.clone().collect()?.shape(), (3, 0));
     let filled = empty.mutate([("constant", lit(7_i32))]).collect()?;
-    assert_eq!(
-        filled.column("constant")?.i32()?.iter().collect::<Vec<_>>(),
-        [Some(7); 3]
-    );
+    assert_eq!(filled.column("constant")?.i32()?.iter().collect::<Vec<_>>(), [Some(7); 3]);
     let zero = data_table!("x" => Vec::<f64>::new())?
         .select([] as [&str; 0])
         .mutate([("constant", lit(7_i32))])
@@ -41,27 +35,17 @@ fn rename_updates_group_metadata_and_all_keys_are_atomic() -> PolarsResult<()> {
         .group_by(["site"])
         .rename([("station", "site")]);
     assert_eq!(data.group_vars(), ["station"]);
-    let data = data
-        .summarise([("total", sum(col("x"), false))])
-        .collect()?;
+    let data = data.summarise([("total", sum(col("x"), false))]).collect()?;
     assert_eq!(
-        data.get_column_names()
-            .iter()
-            .map(|n| n.as_str())
-            .collect::<Vec<_>>(),
+        data.get_column_names().iter().map(|n| n.as_str()).collect::<Vec<_>>(),
         ["station", "total"]
     );
-    assert_eq!(
-        data.column("station")?.str()?.iter().collect::<Vec<_>>(),
-        [Some("a"), Some("b")]
-    );
-    let swapped = data_table!("a" => [1_i32], "b" => [2_i32])?
-        .rename([("b", "a"), ("a", "b")])
-        .collect()?;
+    assert_eq!(data.column("station")?.str()?.iter().collect::<Vec<_>>(), [Some("a"), Some("b")]);
+    let swapped =
+        data_table!("a" => [1_i32], "b" => [2_i32])?.rename([("b", "a"), ("a", "b")]).collect()?;
     assert_eq!(swapped.column("a")?.i32()?.get(0), Some(2));
-    let renamed = data_table!("g" => ["a", "b"])?
-        .group_by(["g"])
-        .rename([("first", "g"), ("last", "g")]);
+    let renamed =
+        data_table!("g" => ["a", "b"])?.group_by(["g"]).rename([("first", "g"), ("last", "g")]);
     assert_eq!(renamed.group_vars(), ["last"]);
     assert_eq!(renamed.collect()?.get_column_names()[0].as_str(), "last");
     let relocated = data_table!("a" => [1], "b" => [2], "c" => [3], "d" => [4])?
@@ -69,11 +53,7 @@ fn rename_updates_group_metadata_and_all_keys_are_atomic() -> PolarsResult<()> {
         .relocate_after(["a"], "a")
         .collect()?;
     assert_eq!(
-        relocated
-            .get_column_names()
-            .iter()
-            .map(|n| n.as_str())
-            .collect::<Vec<_>>(),
+        relocated.get_column_names().iter().map(|n| n.as_str()).collect::<Vec<_>>(),
         ["a", "c", "b", "d"]
     );
     Ok(())
@@ -84,19 +64,9 @@ fn short_vectors_and_inline_nan_comparisons_are_safe() -> PolarsResult<()> {
     let data = data_table!("x" => [0.0, 1.0])?;
     let short = data.clone().j([("delta", diff(col("x"), 100))]).collect()?;
     assert_eq!(short.shape(), (0, 1));
-    let compared = data
-        .clone()
-        .mutate([("valid", (col("x") / col("x")).gt(0.0))])
-        .collect()?;
-    assert_eq!(
-        compared.column("valid")?.bool()?.iter().collect::<Vec<_>>(),
-        [None, Some(true)]
-    );
-    assert!(data
-        .clone()
-        .mutate([("bad", lag(col("x"), -1))])
-        .collect()
-        .is_err());
+    let compared = data.clone().mutate([("valid", (col("x") / col("x")).gt(0.0))]).collect()?;
+    assert_eq!(compared.column("valid")?.bool()?.iter().collect::<Vec<_>>(), [None, Some(true)]);
+    assert!(data.clone().mutate([("bad", lag(col("x"), -1))]).collect().is_err());
     assert!(data.j([("__r_rows", lit(1_i32))]).collect().is_err());
     Ok(())
 }

@@ -31,6 +31,17 @@ let result = R! {
 `collect()` 放在管道最后；省略它时返回可继续组合的 `Frame`。
 管道统一采用 R 常用的行尾 `|>` 排版，后续操作缩进一级；换行和缩进不改变计算含义。
 
+## CSV 与 Arrow IPC 读写
+
+`auto_read` / `auto_write` 按后缀选择格式（不区分大小写）：`.csv` 使用带表头的 CSV；`.arrow`、`.ipc`、`.feather` 使用 Arrow IPC 文件格式（Feather V2）。无后缀或未知后缀报错。`auto_write` 接受 `Frame` 或 `DataFrame`，覆盖目标文件。`fread` / `fwrite` 是对应别名。
+
+```rust
+use dplyr::{auto_read, auto_write, R};
+
+let d = auto_read("flow.csv")?;
+auto_write(R! { d |> filter(Q > 0) }, "positive.arrow")?;
+```
+
 ## data.table 风格与混用
 
 ```rust
@@ -56,10 +67,25 @@ let result = R! {
 | 分组与汇总 | `group_by(site)`、`summarise(n = n(), peak = max(Q))` |
 | data.table 分组顺序 | `by(site)`、`keyby(site)` |
 | 排序 | `arrange(site, desc(Q))` |
+| 按列应用同一函数 | `summarise(across(where(is_numeric), ~mean(.x, na_rm = true)))` |
 | 解除分组 | `ungroup()` |
 | 位移、差分、累积 | `lag(Q)`、`lead(Q)`、`diff(Q)`、`cumsum(Q)` |
+| 按间隔划分事件 | `mutate(group = gap_id(time, @max_gap))` |
+| 各组首尾值 | `summarise(start = first(time), end = last(time))` |
+| 复用自定义步骤 | `event_info()`；`x \|> f(a)` 等价于 `f(x, a)`，额外参数是 Rust 表达式 |
+
+`join_left(&x, &y, "site")` 和 `join_right(&x, &y, "site")` 对两个 `DataFrame` 按同名键连接，分别保留左表或右表的全部行。
+
+[洪水划分实例](examples/flood_divide.rs)还用到两个表函数：`slice_ranges` 按闭区间取行，可附上场次标签；`semi_join` 按键筛选，不改变左表行序。
 
 显式接口仍可用，如 `Frame::select`、`mutate`、`summarise`、`pipe`，便于动态构造查询。
+
+可用 R 的 `<-` 接收会返回 `Result` 的管道结果，不必在宏后写 `?`：
+`R! { out <- data |> filter(Q > 2) |> collect() }`。`out` 在当前作用域可用；失败时错误交给调用方，不会 panic。
+
+`R!` 和 `dt!` 可直接使用 `DataFrame` 或 `Frame`，原表可反复使用，不必写 `&`、`copy()` 或 `Frame::new()`。
+`slice_ranges!` 和 `semi_join!` 同样可直接传表名。
+需要显式复制时，`copy(&data)` 共享列缓冲区，`deepcopy(&data)?` 则复制缓冲区。
 
 ## 语义与边界
 
@@ -68,7 +94,7 @@ let result = R! {
 - 比较、`! & |` 与算术采用 R 的优先级；宏表达式中无后缀数字按 R 默认 numeric 处理。
 - `group_by` 按键排序，`by` 保留分组首次出现顺序，`keyby` 按键排序并将缺测键置前。
 - R 代码需要少量改写：`%>%` 改为宏内的 `|>`，`na.rm` 改为 `na_rm`，外部值加 `@`。
-- 尚未覆盖 join、across、完整 tidyselect / .SD、日期与 S3 属性、完整整数溢出及引用副作用。
+- 尚未覆盖通用多表连接、完整 tidyselect / .SD、日期与 S3 属性、完整整数溢出及引用副作用。
   同一次 summarise 依赖前一结果时，拆成 summarise → mutate。
 - `NA/NULL` 常量、`&&/||`、比较链和未支持的函数会明确报错；缺测输入使用 `None`。
 

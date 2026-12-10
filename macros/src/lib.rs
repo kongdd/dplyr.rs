@@ -32,20 +32,23 @@ fn expand(input: TokenStream, dt: bool) -> TokenStream {
         if root.is_empty() {
             return Err(input.error("missing macro crate prefix"));
         }
-        let cx = expr::Context { root: &root };
+        let cx = expr::Context { root: &root, across_column: None };
         if dt {
-            table(input, &cx)
-        } else {
-            pipeline(input, &cx)
+            return table(input, &cx);
         }
+        if input.peek(Ident) && input.peek2(Token![<]) && input.peek3(Token![-]) {
+            let name: Ident = input.parse()?;
+            input.parse::<Token![<]>()?;
+            input.parse::<Token![-]>()?;
+            let result = pipeline(input, &cx)?;
+            return Ok(quote!(let #name = (#result)?;));
+        }
+        pipeline(input, &cx)
     };
-    parser
-        .parse(input)
-        .unwrap_or_else(syn::Error::into_compile_error)
-        .into()
+    parser.parse(input).unwrap_or_else(syn::Error::into_compile_error).into()
 }
 
-fn source(input: ParseStream, dt: bool) -> Result<Tokens> {
+fn source(input: ParseStream, dt: bool, root: &Tokens) -> Result<Tokens> {
     let mut value = Tokens::new();
     while !input.is_empty()
         && !(dt && input.peek(Token![,]))
@@ -54,7 +57,7 @@ fn source(input: ParseStream, dt: bool) -> Result<Tokens> {
         value.extend([input.parse::<TokenTree>()?]);
     }
     syn::parse2::<Expr>(value.clone())?;
-    Ok(quote!((#value)))
+    Ok(quote!(#root::Frame::from(&(#value))))
 }
 
 fn end(input: ParseStream) -> Result<()> {
@@ -78,10 +81,7 @@ fn name(input: ParseStream) -> Result<LitStr> {
     }
     let ident = input.call(Ident::parse_any)?;
     let text = ident.to_string();
-    Ok(LitStr::new(
-        text.strip_prefix("r#").unwrap_or(&text),
-        ident.span(),
-    ))
+    Ok(LitStr::new(text.strip_prefix("r#").unwrap_or(&text), ident.span()))
 }
 
 fn names(input: ParseStream) -> Result<Tokens> {
@@ -109,8 +109,52 @@ fn columns(input: ParseStream, cx: &expr::Context) -> Result<Tokens> {
     Ok(quote!([#(#values),*]))
 }
 
+/// across 作为单个动词参数：选列后复用现有的批量赋值或分组汇总。
+fn across(input: ParseStream, root: &Tokens, frame: &Tokens, verb: &Ident) -> Result<Tokens> {
+    let selector = name(input)?;
+    let selection = if input.peek(token::Paren) {
+        let args;
+        parenthesized!(args in input);
+        let selection = match selector.value().as_str() {
+            "c" => {
+                let mut cols = Vec::new();
+                while !args.is_empty() {
+                    cols.push(name(&args)?);
+                    comma(&args)?;
+                }
+                quote!(#root::Across::Names(&[#(#cols),*]))
+            }
+            "everything" => quote!(#root::Across::Everything),
+            "where" if args.parse::<Ident>()? == "is_numeric" => quote!(#root::Across::Numeric),
+            _ => return Err(syn::Error::new(selector.span(), "unsupported across selector")),
+        };
+        end(&args)?;
+        selection
+    } else {
+        quote!(#root::Across::Names(&[#selector]))
+    };
+    input.parse::<Token![,]>()?;
+    let column = Ident::new("__across_col", proc_macro2::Span::mixed_site());
+    let cx = expr::Context { root, across_column: Some(&column) };
+    let value = if input.peek(Token![~]) {
+        input.parse::<Token![~]>()?;
+        cx.expr(input, 0)?
+    } else {
+        let f: Ident = input.parse()?;
+        (|args: ParseStream| cx.expr(args, 0)).parse2(quote!(#f(.x)))?
+    };
+    comma(input)?;
+    end(input)?;
+    let method = if verb == "mutate" { quote!(assign) } else { quote!(summarise) };
+    let target = Ident::new("frame", column.span());
+    let columns = Ident::new("columns", column.span());
+    Ok(quote!(#frame.with_across(#selection, |#target, #columns| {
+        #target.#method(#columns.iter().map(|#column| (#column.as_str(), #value)))
+    })))
+}
+
 fn pipeline(input: ParseStream, cx: &expr::Context) -> Result<Tokens> {
-    let mut result = source(input, false)?;
+    let mut result = source(input, false, cx.root)?;
     while !input.is_empty() {
         input.parse::<Token![|]>()?;
         input.parse::<Token![>]>()?;
@@ -118,6 +162,18 @@ fn pipeline(input: ParseStream, cx: &expr::Context) -> Result<Tokens> {
         let args;
         parenthesized!(args in input);
         let text = verb.to_string();
+        if matches!(text.as_str(), "mutate" | "summarise")
+            && args.peek2(token::Paren)
+            && args.fork().parse::<Ident>().is_ok_and(|id| id == "across")
+        {
+            args.parse::<Ident>()?;
+            let inner;
+            parenthesized!(inner in args);
+            result = across(&inner, cx.root, &result, &verb)?;
+            comma(&args)?;
+            end(&args)?;
+            continue;
+        }
         let values = match text.as_str() {
             "select" | "select_any" | "drop" | "group_by" | "by" | "keyby" => names(&args)?,
             "mutate" | "assign" | "summarise" | "j" => columns(&args, cx)?,
@@ -169,6 +225,10 @@ fn pipeline(input: ParseStream, cx: &expr::Context) -> Result<Tokens> {
                 }
                 quote!([#(#values),*])
             }
+            "pipe" => {
+                let f: Expr = args.parse()?;
+                quote!(#f)
+            }
             "ungroup" | "collect" => {
                 end(&args)?;
                 if text == "collect" && !input.is_empty() {
@@ -176,7 +236,12 @@ fn pipeline(input: ParseStream, cx: &expr::Context) -> Result<Tokens> {
                 }
                 Tokens::new()
             }
-            _ => return Err(syn::Error::new(verb.span(), "unsupported R pipeline verb")),
+            _ => {
+                // 与 R 的 |> 一致：x |> f(a) 展开为 f(x, a)。
+                let extra = args.parse_terminated(|p| p.parse::<Expr>(), Token![,])?;
+                result = quote!(#verb(#result, #extra));
+                continue;
+            }
         };
         end(&args)?;
         result = quote!(#result.#verb(#values));
@@ -185,7 +250,7 @@ fn pipeline(input: ParseStream, cx: &expr::Context) -> Result<Tokens> {
 }
 
 fn table(input: ParseStream, cx: &expr::Context) -> Result<Tokens> {
-    let source = source(input, true)?;
+    let source = source(input, true, cx.root)?;
     input.parse::<Token![,]>()?;
     let root = cx.root;
     let predicate = if input.peek(token::Bracket) || input.peek(Token![,]) {
@@ -210,10 +275,7 @@ fn table(input: ParseStream, cx: &expr::Context) -> Result<Tokens> {
     }
     let grouping: Ident = input.parse()?;
     if grouping != "by" && grouping != "keyby" {
-        return Err(syn::Error::new(
-            grouping.span(),
-            "expected by=column or keyby=(columns)",
-        ));
+        return Err(syn::Error::new(grouping.span(), "expected by=column or keyby=(columns)"));
     }
     input.parse::<Token![=]>()?;
     let keys = if input.peek(token::Paren) {

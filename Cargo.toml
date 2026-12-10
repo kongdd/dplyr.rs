@@ -9,10 +9,22 @@ readme = "README.md"
 
 [dependencies]
 dplyr-macros = { path = "macros", version = "0.1.0" }
-polars = { version = "=0.55.2", default-features = false, features = ["lazy", "fmt", "cum_agg", "diff", "strings", "dtype-date", "dtype-datetime", "temporal", "concat_str"] }
+polars = { version = "=0.55.2", default-features = false, features = ["lazy", "semi_anti_join", "fmt", "cum_agg", "diff", "strings", "dtype-date", "dtype-datetime", "temporal", "concat_str"] }
+
+polars-io = { version = "=0.55.2", default-features = false, features = ["csv", "ipc"] }
+
+[dev-dependencies]
+tempfile = "3"
 
 [profile.dev]
 debug = 0
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
 
 [workspace]
 members = ["macros"]
