@@ -1,4 +1,7 @@
-use dplyr::{auto_read, auto_write, data_table, fread, fwrite, PolarsResult, R};
+use dplyr::{
+    auto_read, auto_write, data_table, fread, fwrite, read_csv_with, write_csv_with,
+    CsvReadOptions, NullValues, PolarsResult, R,
+};
 use std::fs;
 use tempfile::tempdir;
 
@@ -17,6 +20,24 @@ fn csv_round_trip() -> PolarsResult<()> {
     assert_eq!((flow.get(0), flow.get(1)), (Some(3.0), None));
     fwrite(result, &path)?;
     assert_eq!(fread(path)?.collect()?.width(), 3);
+    Ok(())
+}
+
+#[test]
+fn csv_options_control_missing_fields_without_changing_defaults() -> PolarsResult<()> {
+    let dir = tempdir()?;
+    let input = dir.path().join("input.txt");
+    fs::write(&input, "site,x\nA,NA\nB,2\n")?;
+    let options = CsvReadOptions::default()
+        .map_parse_options(|p| p.with_null_values(Some(NullValues::AllColumns(vec!["NA".into()]))));
+    let data = read_csv_with(input, options)?.collect()?;
+    assert!(data.column("x")?.i64()?.iter().eq([None, Some(2)]));
+
+    let path = dir.path().join("out.csv");
+    write_csv_with(data.clone(), &path, "NA")?;
+    assert_eq!(fs::read_to_string(&path)?, "site,x\nA,NA\nB,2\n");
+    auto_write(data, &path)?;
+    assert_eq!(fs::read_to_string(&path)?, "site,x\nA,\nB,2\n");
     Ok(())
 }
 

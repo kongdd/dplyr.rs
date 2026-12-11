@@ -26,3 +26,15 @@ jobs:
       - run: cargo +stable clippy --workspace --all-targets -- -D warnings
       - run: cargo +stable test --workspace --all-targets
       - run: cargo +stable run --example pipeline
+      - if: runner.os == 'Linux'
+        uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.10'
+      - name: Test Julia bindings
+        if: runner.os == 'Linux'
+        env:
+          DPLYR_JL_LIBRARY: ${{ github.workspace }}/target/debug/libdplyr_jl.so
+        run: |
+          cargo +stable build -p dplyr-jl
+          julia --startup-file=no --project=julia -e 'using Pkg; Pkg.instantiate()'
+          julia --startup-file=no --project=julia julia/test/runtests.jl

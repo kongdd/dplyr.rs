@@ -165,29 +165,33 @@ enum Summary {
 
 fn summarise(x: RExpr, na_rm: bool, operation: Summary) -> RExpr {
     let mut result = x.map(move |x, s| {
-        let x = numeric(x, s)?.cast(DataType::Float64);
-        let missing = x.clone().is_null().or(x.clone().is_nan());
-        let valid = x.clone().filter(missing.clone().not());
+        let x = numeric(x, s)?;
+        let float = x.to_field(s)?.dtype().is_float();
+        let x = x.cast(DataType::Float64);
+        // Polars reductions skip nulls; only floating NaNs need an explicit filter.
+        let values =
+            if na_rm && float { x.clone().filter(x.clone().is_not_nan()) } else { x.clone() };
         let value = match operation {
-            Summary::Sum => valid.sum(),
-            Summary::Mean => valid.mean().fill_null(pl::lit(f64::NAN)),
-            Summary::Min => valid.min().fill_null(pl::lit(f64::INFINITY)),
-            Summary::Max => valid.max().fill_null(pl::lit(f64::NEG_INFINITY)),
+            Summary::Sum => values.sum(),
+            Summary::Mean => values.mean().fill_null(pl::lit(f64::NAN)),
+            Summary::Min => values.min().fill_null(pl::lit(f64::INFINITY)),
+            Summary::Max => values.max().fill_null(pl::lit(f64::NEG_INFINITY)),
         };
         if na_rm {
             return Ok(value);
         }
-        Ok(match operation {
-            // 对齐本次 R/base 对照：sum 保留最先遇到的 NA 或 NaN。
-            Summary::Sum => {
-                when(missing.clone().any(false)).then(x.filter(missing).first()).otherwise(value)
-            }
-            _ => when(x.clone().is_null().any(false))
-                .then(pl::lit(NULL))
-                .when(x.is_nan().any(false))
-                .then(pl::lit(f64::NAN))
-                .otherwise(value),
-        })
+        let has_null = x.clone().null_count().gt(pl::lit(0u32));
+        if float && matches!(operation, Summary::Sum) {
+            // 对齐 R/base：sum 保留最先遇到的 NA 或 NaN。
+            let missing = x.clone().is_null().or(x.clone().is_nan());
+            return Ok(when(has_null).then(x.filter(missing).first()).otherwise(value));
+        }
+        let value = if float && matches!(operation, Summary::Min | Summary::Max) {
+            when(x.is_nan().any(false)).then(pl::lit(f64::NAN)).otherwise(value)
+        } else {
+            value // mean already propagates NaN.
+        };
+        Ok(when(has_null).then(pl::lit(NULL)).otherwise(value))
     });
     result.scalar = true;
     result

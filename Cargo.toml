@@ -26,6 +26,12 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
+# A panic in a shared library must not terminate the Julia process.
+[profile.julia]
+inherits = "release"
+opt-level = 3
+panic = "unwind"
+
 [workspace]
-members = ["macros"]
+members = ["macros", "runner", "julia/native"]
 resolver = "2"

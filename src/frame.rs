@@ -114,8 +114,9 @@ impl Frame {
             row_marker.push('_');
         }
         // Polars 的空列投影丢失行数；内部标记保证 select([]) 和后续 mutate 仍按原行数运行。
-        let marker = Series::new(row_marker.clone().into(), vec![true; data.height()]);
-        let plan = data.with_column(marker.into()).map(|_| ()).map(|_| data.lazy());
+        let marker =
+            Column::new_scalar(row_marker.clone().into(), pl::Scalar::from(true), data.height());
+        let plan = data.with_column(marker).map(|_| ()).map(|_| data.lazy());
         Self { plan, groups: Vec::new(), order: GroupOrder::Dplyr, row_marker }
     }
 
