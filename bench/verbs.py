@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Compare native dplyr verbs (including weighted count) on a shared, seeded fixture."""
+import argparse
+import csv
+import tempfile
+from decimal import Decimal
+from pathlib import Path
+from random import Random
+from statistics import median
+
+from run import HERE, JULIA, once, output
+
+CASES = ("across", "count", "select", "rename", "group_by")
+ENGINES = {
+    "R dplyr": ["Rscript", "--vanilla", HERE / "verbs.R"],
+    "TidierData.jl": [*JULIA, HERE / "verbs.jl", "tidier"],
+    "Julia @dplyr": [*JULIA, HERE / "verbs.jl", "dplyr"],
+}
+
+
+def fixture(path, rows):
+    rng = Random(19)
+    with path.open("w", newline="") as f:
+        writer = csv.writer(f, lineterminator="\n")
+        writer.writerow(("site", "batch", "x", "y", "w"))
+        for _ in range(rows):
+            writer.writerow((f"s{rng.randrange(37):02d}", rng.randrange(3),
+                             rng.randrange(-50, 51), rng.randrange(101), rng.randrange(10)))
+
+
+def table(lines):
+    header, *rows = csv.reader(lines.splitlines(), delimiter="\t")
+    text_columns = {"site", "station", ".rows"}
+    flags = [name in text_columns for name in header]
+    assert all(len(row) == len(header) for row in rows), header
+    return header, [tuple(value if text else Decimal(value)
+                          for text, value in zip(flags, row)) for row in rows]
+
+
+def result(cmd, path, case):
+    data, sep, groups = output(cmd, "verify", path).rstrip("\n").partition("\n\n")
+    header, rows = table(data)
+    assert bool(sep) == (case == "group_by"), (case, "unexpected grouping state")
+    if not sep:
+        return header, rows, None
+    keys, membership = table(groups)
+    assert keys == ["site", "batch", ".rows"], (case, keys)
+    return header, rows, membership
+
+
+def measure(case, path, args):
+    commands = [[*cmd, case] for cmd in ENGINES.values()]
+    expected = result(commands[0], path, case)
+    for name, cmd in zip(list(ENGINES)[1:], commands[1:]):
+        got = result(cmd, path, case)
+        assert got == expected, (case, name, "output or grouping differs from R dplyr")
+    print(f"{case}: all three results match.", flush=True)
+    if args.verify_only:
+        return
+
+    samples = [[] for _ in commands]
+    for rep in range(args.reps):
+        for i in range(len(commands)):
+            j = (rep + i) % len(commands)
+            samples[j].append(once(commands[j], path))
+    for name, cmd, runs in zip(ENGINES, commands, samples):
+        _, cold, rss = zip(*runs)
+        warm = list(map(float, output(cmd, "warm", path, args.warm_reps).splitlines()))
+        assert len(warm) == args.warm_reps
+        print(f"| {case} | {name} | {median(cold):.3f} | "
+              f"{1000 * median(warm):.3f} | {median(rss):.1f} |", flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="TidierData timings include sorting across output by site, sorting count output "
+               "by (site, batch), and permuting group_by groups by (site, batch) without moving rows.",
+    )
+    parser.add_argument("--case", choices=("all", *CASES), default="all")
+    parser.add_argument("--rows", type=int, default=100_000)
+    parser.add_argument("--reps", type=int, default=7, help="fresh processes per engine and case")
+    parser.add_argument("--warm-reps", type=int, default=41, help="calls after one untimed warmup")
+    parser.add_argument("--verify-only", action="store_true")
+    args = parser.parse_args()
+    if min(args.rows, args.reps, args.warm_reps) < 1:
+        parser.error("rows and rep counts must be positive")
+    with tempfile.TemporaryDirectory() as temp:
+        path = Path(temp) / "verbs.csv"
+        fixture(path, args.rows)
+        if not args.verify_only:
+            print(f"{args.rows:,} rows; median of {args.reps} cold "
+                  f"and {args.warm_reps} warm samples.")
+            print("| Case | Engine | First execution (ms) | Warm (ms) | Peak cold RSS (MiB) |",
+                  "| --- | --- | ---: | ---: | ---: |", sep="\n", flush=True)
+        for case in CASES if args.case == "all" else (args.case,):
+            measure(case, path, args)
