@@ -3,6 +3,7 @@
 import argparse
 import csv
 import math
+import random
 import shutil
 import subprocess
 import tempfile
@@ -72,10 +73,25 @@ def scale_flights(source, destination, copies):
             shutil.copyfileobj(inp, out)
 
 
+def write_sales(path):
+    rng = random.Random(2026)
+    with path.open("w", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(("store", "temperature", "sales"))
+        for store in range(1, 1001):
+            slope = rng.uniform(1, 5)
+            for day in range(365):
+                temperature = 23 + 9 * math.sin(math.tau * day / 365) + rng.gauss(0, 3)
+                sales = 160 + slope * (temperature - 23) + rng.gauss(0, 5)
+                if rng.random() < 0.05:
+                    sales += rng.choice((-45, 60))
+                writer.writerow((store, f"{temperature:.2f}", f"{sales:.2f}"))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", choices=("all", "flights", "mutate", "examples", *EXAMPLES,
-                                           "holdout", *HOLDOUT, "pbc"), default="all")
+                                           "holdout", *HOLDOUT, "pbc", "huber"), default="all")
     parser.add_argument("--reps", type=int, default=7)
     parser.add_argument("--flight-copies", type=int, nargs="+", default=[1])
     parser.add_argument("--fixtures", type=Path, help="directory containing the selected datasets as CSV")
@@ -90,7 +106,9 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
         scratch = Path(temp)
         fixtures = args.fixtures or scratch
-        if args.fixtures is None:
+        if args.fixtures is None and args.case == "huber":
+            write_sales(fixtures / "sales.csv")
+        elif args.fixtures is None:
             if args.case == "pbc":
                 mode = "prepare_pbc"
             else:
@@ -99,6 +117,8 @@ if __name__ == "__main__":
                            check=True, env=ENV)
         if reps:
             print("| 数据 | 实现 | 首次执行（ms） | 稳定执行（ms） | 进程峰值 RSS（MiB） |", flush=True)
+        if args.case == "huber":
+            measure("huber", fixtures / "sales.csv", reps, baseline=args.baseline_project)
         if args.case == "pbc":
             measure("pbc", fixtures, reps, baseline=args.baseline_project)
         if args.case == "all":

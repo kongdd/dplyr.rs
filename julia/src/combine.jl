@@ -53,6 +53,15 @@ end
 
 function join_table(table, other, verb; by=nothing, na_matches=:na, makeunique::Bool=true)
     lhs, rhs = plain_table(table), plain_table(other)
+    if verb === :inner_join && na_matches === :na && makeunique &&
+       table isa DataFrame && other isa DataFrame &&
+       by isa Vector{Union{Symbol,Pair{Symbol,Symbol}}} && length(by) == 1
+        key = only(by)
+        if key isa Symbol || first(key) === last(key)
+            out = unique_right_join(lhs, rhs, key isa Symbol ? key : first(key))
+            isnothing(out) || return out
+        end
+    end
     isnothing(by) && (by = intersect(propertynames(lhs), propertynames(rhs)))
     isempty(by) && throw(ArgumentError("no common columns; supply join keys with by"))
     matchmissing = na_matches === :na ? :equal : na_matches === :never ? :notequal : na_matches
@@ -73,6 +82,77 @@ function join_table(table, other, verb; by=nothing, na_matches=:na, makeunique::
         join(lhs, rhs; on=by, matchmissing, makeunique, order)
     end
     regroup_like(out, table)
+end
+
+@noinline function unique_right_join(lhs::DataFrame, rhs::DataFrame, key::Symbol)
+    hasproperty(lhs, key) && hasproperty(rhs, key) || return nothing
+    lkey, rkey = lhs[!, key], rhs[!, key]
+    lkey isa Vector{Int} && rkey isa Vector{Int} || return nothing
+    names, rnames = propertynames(lhs), propertynames(rhs)
+    for name in rnames
+        name === key || !hasproperty(lhs, name) || return nothing
+    end
+    for (df, n) in ((lhs, length(lkey)), (rhs, length(rkey)))
+        isempty(metadatakeys(df)) && isempty(colmetadatakeys(df)) || return nothing
+        for col in eachcol(df)
+            length(col) == n && join_gatherable(col) || return nothing
+        end
+    end
+    rows = unique_right_rows(lkey, rkey)
+    isnothing(rows) && return nothing
+    lrows, rrows = rows
+    columns = AbstractVector[]
+    for col in eachcol(lhs)
+        push!(columns, join_gather(col, lrows))
+    end
+    for name in rnames
+        name === key && continue
+        push!(names, name)
+        push!(columns, join_gather(rhs[!, name], rrows))
+    end
+    DataFrame(columns, names; copycols=false)
+end
+
+function unique_right_rows(lkey::Vector{Int}, rkey::Vector{Int})
+    lrows, rrows = Int[], Int[]
+    isempty(rkey) && return lrows, rrows
+    lo, hi = extrema(rkey)
+    # The unsigned difference is exact even when the signed difference would overflow.
+    span = (hi % UInt) - (lo % UInt)
+    span < (1 << 20) && span ÷ 4 < length(rkey) || return nothing
+    index = zeros(Int, Int(span) + 1)
+    @inbounds for j in eachindex(rkey)
+        i = rkey[j] - lo + 1
+        iszero(index[i]) || return nothing
+        index[i] = j
+    end
+    @inbounds for i in eachindex(lkey)
+        k = lkey[i]
+        if lo <= k <= hi
+            j = index[k - lo + 1]
+            if !iszero(j)
+                push!(lrows, i)
+                push!(rrows, j)
+            end
+        end
+    end
+    lrows, rrows
+end
+
+join_gatherable(col) = col isa Vector && col isa PrimitiveFilterColumn
+function join_gatherable(col::Union{Vector{String},Vector{Union{Missing,String}}})
+    for i in eachindex(col)
+        isassigned(col, i) || return false
+    end
+    true
+end
+
+@noinline function join_gather(col::Vector{T}, rows::Vector{Int}) where T
+    out = Vector{T}(undef, length(rows))
+    @inbounds for i in eachindex(rows)
+        out[i] = col[rows[i]]
+    end
+    out
 end
 
 function join_filter_expr(table, args, filter_call)

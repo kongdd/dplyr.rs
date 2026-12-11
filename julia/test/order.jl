@@ -27,6 +27,39 @@ Base.ismissing(x::ArrangeTestKey) = iszero(x.rank)
     @test (@dplyr custom arrange(desc(x))).id == [3, 2, 4, 6, 1, 5]
 end
 
+@testset "arrange row copies" begin
+    df = DataFrame(a=[1, 1, 2], b=["a", "b", "a"], hits=UInt32[4, 5, 6])
+    tagged = copy(df)
+    for (key, style) in (("note", :note), ("private", :default))
+        metadata!(tagged, key, key; style)
+        colmetadata!(tagged, :hits, key, key; style)
+    end
+    permuted = df[[3, 2, 1], :]
+    for input in (df, permuted, tagged, view(tagged, :, :), df[Int[], :])
+        expected = input[sortperm(input, [:a, :b]), :]
+        out = @dplyr input arrange(a, b)
+        @test out == expected
+        @test all(x !== y for (x, y) in zip(eachcol(out), eachcol(input)))
+        @test collect(metadata(out; style=true)) == collect(metadata(expected; style=true))
+        @test collect(colmetadata(out, :hits; style=true)) == collect(colmetadata(expected, :hits; style=true))
+    end
+    metadata!(permuted, "note", "note"; style=:note)
+    colmetadata!(permuted, :hits, "private", "private")
+    sorted = @dplyr permuted arrange(a, b)
+    @test sorted == df && metadata(sorted, "note") == "note" && isempty(colmetadatakeys(sorted, :hits))
+
+    grouped = @dplyr df group_by(a; drop=false)
+    out = @dplyr grouped arrange(b; by_group=true)
+    @test groupcols(out) == [:a] && !dplyr.drop_policy(out)
+    @test parent(out) == df && parent(out).hits !== df.hits
+    for T in (String, Union{Missing,String})
+        payload = Vector{T}(undef, 2)
+        payload[1] = "assigned"
+        incomplete = DataFrame(a=[1, 2], payload=payload; copycols=false)
+        @test_throws UndefRefError @dplyr incomplete arrange(a)
+    end
+end
+
 @testset "arrange repeated labels and integer keys" begin
     id = 1:4096
     labels = ["", "a", "a\0", "春", "é", "long station name"]

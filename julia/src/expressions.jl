@@ -14,8 +14,8 @@ function column_expression(x, bind)
         return x
     elseif Meta.isexpr(x, :call)
         f, args = first(x.args), x.args[2:end]
-        if f === :! && length(args) == 1 && is_call(only(args), :!) && length(only(args).args) == 2
-            return esc(only(args).args[2])
+        if f === :! && length(args) == 1 && is_call(args[1], :!) && length(args[1].args) == 2
+            return esc(args[1].args[2])
         end
         if f in (:n, :row_number) && isempty(args)
             ctx = bind(row_context)
@@ -38,7 +38,8 @@ function column_expression(x, bind)
         end
         # Rewrite the private argument list in place; lowered nodes need not share a type.
         keywords = false
-        for (i, arg) in enumerate(args)
+        for i in eachindex(args)
+            arg = args[i]
             args[i] = if Meta.isexpr(arg, :parameters)
                 keywords = true  # Keywords are caller options, not column names.
                 Expr(:parameters, [Expr(:kw, opt.args[1], esc(opt.args[2])) for opt in arg.args]...)
@@ -107,7 +108,7 @@ function table_filter_expr(table, call, args)
     isempty(args) && return table
     fallback = :(regroup_like(filter_rows(plain_table($table), group_keys($table), $(filter_conditions(args))), $table))
     length(args) == 1 || return fallback
-    condition = only(args)
+    condition = args[1]
     predicate = unary_filter_parts(condition)
     # Grouped conditions still run on group views, and shadowed functions use the caller's path.
     if !isnothing(predicate)
@@ -146,8 +147,16 @@ function unary_filter_parts(condition)
     (name, col, negated)
 end
 
-# One executor signature for any number of predicates; evaluate them in source order.
-filter_conditions(args) = Expr(:ref, :Mutation, map(filter_condition, args)...)
+# One executor signature for any number of predicates, without a vararg constructor.
+function filter_conditions(args)
+    conditions = gensym(:conditions)
+    block = Expr(:block, :(local $conditions = Vector{Mutation}(undef, $(length(args)))))
+    for i in eachindex(args)
+        push!(block.args, :($conditions[$i] = $(filter_condition(args[i]))))
+    end
+    push!(block.args, conditions)
+    block
+end
 
 struct LiteralFilter{F,T} <: Function
     op::F
@@ -156,7 +165,22 @@ end
 
 (f::LiteralFilter)(x) = broadcast(query_compare, Ref(f.op), x, f.bound)
 
+struct UnaryFilter{F} <: Function
+    predicate::F
+    negated::Bool
+end
+
+function (f::UnaryFilter)(x)
+    result = broadcast(f.predicate, x)
+    f.negated ? broadcast(!, result) : result
+end
+
 function filter_condition(arg)
+    predicate = unary_filter_parts(arg)
+    if !isnothing(predicate)
+        name, _, negated = predicate
+        return expression_mutation(:filter, arg, UnaryFilter(getfield(Base, name), negated))
+    end
     parts = literal_filter_parts(arg)
     isnothing(parts) && return expression_mutation(:filter, arg)
     idx, col, bound = parts
@@ -180,8 +204,18 @@ function apply_conditions!(keep, df, conditions)
     for condition in conditions
         column(c) = c === row_context ? Base.OneTo(nrow(df)) : df[!, c]
         inputs = condition.inputs
-        result = length(inputs) == 1 ? condition(column(first(inputs))) : condition(map(column, inputs)...)
-        apply_filter_result!(keep, result)
+        if length(inputs) == 1
+            x = column(only(inputs))
+            f = condition.f
+            if !condition.rowwise && keep isa BitVector && x isa PrimitiveFilterColumn &&
+               f isa Union{UnaryFilter,LiteralFilter}
+                apply_column_filter!(keep, f, x)
+            else
+                apply_filter_result!(keep, condition(x))
+            end
+        else
+            apply_filter_result!(keep, condition(map(column, inputs)...))
+        end
     end
 end
 
@@ -218,12 +252,18 @@ function column_predicate_mask(f::F, x::PrimitiveFilterColumn, negated::Bool) wh
     keep
 end
 
-function (f::LiteralFilter)(x::PrimitiveFilterColumn)
-    keep = BitVector(undef, length(x))
+filter_value(f::LiteralFilter, x) = query_compare(f.op, x, f.bound)
+function filter_value(f::UnaryFilter, x)
+    value = f.predicate(x)
+    f.negated ? !value : value
+end
+
+function apply_column_filter!(keep::BitVector, f::F, x::PrimitiveFilterColumn) where F
+    length(x) == length(keep) || throw(ArgumentError("filter must return one value per row"))
+    # Read every row even if an earlier condition rejected it.
     @inbounds for i in eachindex(x)
-        keep[i] = filter_bool(query_compare(f.op, x[i], f.bound))
+        keep[i] &= filter_bool(filter_value(f, x[i]))
     end
-    keep
 end
 
 function column_comparison_mask(op, x, y)

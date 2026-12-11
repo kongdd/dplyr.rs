@@ -1,5 +1,6 @@
 # Cache the planner and executor independently of query names or arity.
 @compile_workload begin
+    precompile(findlast, (Function, Vector{Any}))
     macroexpand(@__MODULE__, :(@dplyr summarize(df; m = mean(a), s = sum(b, na_rm = true), n = n())))
     df = DataFrame(a=[1, 2], b=[3, 4])
     p = plan(:(summarise(m = mean(a), s = sum(b), n = n())))
@@ -7,7 +8,7 @@
 end
 
 @compile_workload begin
-    df = DataFrame(label=["a", "b"], value=[1.0, 2.0])
+    df = DataFrame(label=["a", "b"], value=[1.0, 2.0], score=Union{Missing,Float64}[1.0, missing])
     df[[2, 1], :]
     # A row filter returns an indexed view, not a DataFrame.
     arrange_table(view(df, [2, 1], :), ((:label, false),))
@@ -36,12 +37,18 @@ precompile(filter_rows, (DataFrame, Vector{Symbol}, Vector{Mutation}))
 for K in (Int, String), A in (Int, Float64), B in (Int, Float64)
     precompile(join_filter_rows, (Vector{K}, Vector{K}, Vector{A}, Vector{B}))
 end
+# Cache the join's independently dispatched column copies, not Base indexing.
+for T in (Bool, Int32, UInt32, Int, Float32, Float64, String), K in (T, Union{Missing,T})
+    precompile(join_gather, (Vector{K}, Vector{Int}))
+end
 precompile(row_mutation, (Symbol, Vector{Symbol}, Any, Module, Symbol))
 precompile(table_query, (Symbol, Vector{Any}))
 precompile(table_query, (Expr, Vector{Any}))
 precompile(plain_table, (GroupedDataFrame{DataFrame},))
 precompile(mutate_query, (Symbol, Vector{Any}, Int))
-precompile(run_native, (DataFrame, Vector{Symbol}, Vector{Step}, Vector{Symbol}))
+for run in (_run, run_native)
+    precompile(run, (DataFrame, Vector{Symbol}, Vector{Step}, Vector{Symbol}))
+end
 precompile(native_string_ranks, (Vector{String}, Vector{Int64}))
 # Compile the dynamically dispatched output copies without loading Rust or saving any pointers.
 for T in (Int64, Float64, UInt32)
@@ -67,6 +74,7 @@ end
     @dplyr obs select(a, v)
     @dplyr obs rename(value = v)
     @dplyr obs left_join(DataFrame(a=["k"], label=[1]); by=a)
+    @dplyr obs inner_join(DataFrame(i=[2], label=[1]); by=i)
     @dplyr obs bind_rows(obs)
     @dplyr obs bind_rows(DataFrame(i=[3]))
     @dplyr obs count(a; wt=v, sort=true)
@@ -99,8 +107,10 @@ end
     DataFrame(AbstractVector[Int64[1], Float64[2], UInt32[1]], [:key, :value, :rows]; copycols=false)
     for T in (Int64, Float64, String)
         value = T === String ? "a" : one(T)
-        prepare([value], true, Any[])
-        prepare(Union{Missing,T}[value, missing], true, Any[])
+        v = [value]
+        prepare(v, true, Any[], nothing)
+        prepare(Union{Missing,T}[value, missing], true, Any[], nothing)
+        arrange_values(v)
     end
     for v in (["b", "a"], [missing, "a"])
         prepare(v, true, Any[])
@@ -108,6 +118,17 @@ end
         df = DataFrame(site=v; copycols=false)
         df[!, :site] = group_key(df[!, :site])
         prepare(df[!, :site], true, Any[])
+    end
+end
+
+# Cache independent filter kernels and distinct-key handling for common column types.
+@compile_workload begin
+    df = DataFrame(units=[1, 2], score=Union{Missing,Float64}[missing, 2.0], weight=[1.0, Inf])
+    @dplyr df filter(units > 0, !ismissing(score), isfinite(weight))
+    @dplyr df filter(units == weight)
+    for values in ([1, 1], [1., 1.], ["a", "a"])
+        df = DataFrame(value=values)
+        @dplyr df distinct(value)
     end
 end
 

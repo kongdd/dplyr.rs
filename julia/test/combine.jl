@@ -39,6 +39,46 @@
     @test propertynames(x) == [:id, :x]
 end
 
+@testset "inner_join with dense unique right keys" begin
+    labels = ["a", "b", "c", "d", "e"]
+    lhs = DataFrame(label=labels, key=[-1, 3, -1, 0, typemax(Int)], alias=labels; copycols=false)
+    rhs = DataFrame(key=[3, -1], value=Union{Missing,Float64}[missing, 1.5])
+    expected = DataFrame(label=["a", "b", "c"], key=[-1, 3, -1], alias=["a", "b", "c"],
+                         value=Union{Missing,Float64}[1.5, missing, 1.5])
+    @test isequal(dplyr.unique_right_join(lhs, rhs, :key), expected)
+    out = @dplyr lhs inner_join(rhs; by=key)
+    @test isequal(out, expected)
+    @test eltype.(eachcol(out)) == eltype.(eachcol(expected))
+    out.label[1] = "changed"
+    out.key[1] = 2
+    out.value[1] = 0.0
+    @test lhs.label[1] == out.alias[1] == "a"
+    @test lhs.key[1] == -1
+    @test rhs.value[2] == 1.5
+
+    for (left, right) in ((lhs[1:0, :], rhs), (lhs, rhs[1:0, :]))
+        @test isequal(dplyr.unique_right_join(left, right, :key), expected[1:0, :])
+        empty_join = @dplyr left inner_join(right; by=key)
+        @test isequal(empty_join, expected[1:0, :])
+        @test eltype.(eachcol(empty_join)) == eltype.(eachcol(expected))
+    end
+
+    duplicate = rhs[[1, 2, 2], :]
+    duplicate.value[3] = 2.5
+    wide = DataFrame(key=[typemin(Int), -1, typemax(Int)], value=[1, 2, 3])
+    tagged = colmetadata!(copy(rhs), :value, "units", "m"; style=:note)
+    for right in (duplicate, wide, tagged)
+        @test isnothing(dplyr.unique_right_join(lhs, right, :key))
+        @test isequal((@dplyr lhs inner_join(right; by=key)), innerjoin(lhs, right; on=:key, order=:left))
+    end
+    @test colmetadata((@dplyr lhs inner_join(tagged; by=key)), :value, "units") == "m"
+
+    left = metadata!(copy(lhs), "source", "lab"; style=:note)
+    right = metadata!(copy(rhs), "source", "lab"; style=:note)
+    @test isnothing(dplyr.unique_right_join(left, right, :key))
+    @test metadata((@dplyr left inner_join(right; by=key)), "source") == "lab"
+end
+
 @testset "inner_join followed by equality filter" begin
     x = DataFrame(key=["b", "a", "b", "a", "c", "z", "x", "b", "b"],
                   value=Union{Missing,Int}[4, 2^53+1, 3, 2^53, 1, 0, 9, missing, 4], row=1:9)

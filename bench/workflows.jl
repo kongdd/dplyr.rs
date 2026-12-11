@@ -14,7 +14,7 @@ function read_fixture(path)
         column(name) = name == "species" ? Union{Missing,String}[] :
                        name in ("height", "stage") ? Union{Missing,Int}[] :
                        name in ("chol", "platelet") ? Union{Missing,Float64}[] :
-                       name in ("year", "wind", "pressure", "id", "day") ? Int[] :
+                       name in ("year", "wind", "pressure", "id", "day", "store") ? Int[] :
                        name in ("name", "carrier", "origin", "sex") ? String[] : Float64[]
         columns = AbstractVector[column(name) for name in names]
         for line in eachline(io)
@@ -38,7 +38,42 @@ end
 workload == "flight_peaks" && (d.flight_row = axes(d, 1))
 center(x) = x .- mean(x)
 square(x) = x^2
-code = if workload == "pbc"
+
+# Huber IRLS with a fixed cutoff in sales units and an initial least-squares fit.
+function huber_slope(temperature::AbstractVector{Float64}, y::AbstractVector{Float64})
+    indices = eachindex(temperature, y)
+    mean_temperature = mean(temperature)
+    intercept = slope = 0.0
+    for iter in 1:100
+        cutoff = iter == 1 ? Inf : 7.0
+        sw = sx = sy = sxx = sxy = 0.0
+        @inbounds for i in indices
+            x = temperature[i] - mean_temperature
+            sales = y[i]
+            residual = abs(sales - (intercept + slope * x))
+            w = residual <= cutoff ? 1.0 : cutoff / residual
+            sw += w
+            sx += w * x
+            sy += w * sales
+            sxx += w * (x * x)
+            sxy += w * (x * sales)
+        end
+        det = sw * sxx - sx * sx
+        det > 0 || error("singular fit")
+        a = (sy * sxx - sx * sxy) / det
+        b = (sw * sxy - sx * sy) / det
+        iter > 1 && max(abs(a - intercept), abs(b - slope)) <= 1e-8 && return b
+        intercept, slope = a, b
+    end
+    error("Huber fit did not converge")
+end
+
+code = if workload == "huber"
+    engine == "dplyr" ? """@dplyr d |> group_by(store) |>
+        summarise(slope = huber_slope(temperature, sales))""" :
+        """sort!(@chain(d, @group_by(store),
+                        @summarize(slope = ~huber_slope(temperature, sales))), :store)"""
+elseif workload == "pbc"
     engine == "dplyr" ? """@dplyr d |> filter(day > 0, !ismissing(chol), !ismissing(platelet)) |>
         inner_join(patients, by=id) |> group_by(stage, sex) |>
         summarise(visits = n(), average = mean(chol)) |> arrange(stage, sex)""" :

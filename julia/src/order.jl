@@ -162,7 +162,23 @@ Base.@nospecializeinfer function arrange_table(table, @nospecialize(specs::Arran
             runs, next = next, runs
         end
     end
-    regroup_like(df[rows, :], table)
+    regroup_like(arrange_rows(df, rows), table)
+end
+
+function arrange_rows(df, rows)
+    # copy retains even non-note metadata; keep row indexing for tagged tables.
+    if df isa DataFrame && !isempty(rows) && length(rows) == nrow(df) &&
+       isempty(metadatakeys(df)) && isempty(colmetadatakeys(df))
+        for i in eachindex(rows)
+            rows[i] == i || return df[rows, :]
+        end
+        for col in eachcol(df)
+            join_gatherable(col) || return df[rows, :]
+        end
+        # Unlike indexed gathers, copy does not throw for unassigned references.
+        return copy(df)
+    end
+    df[rows, :]
 end
 
 function slice_order_groups(df, columns; sort)

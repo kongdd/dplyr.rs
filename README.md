@@ -16,9 +16,9 @@
 - **已实现**：TidierData v0.17.2 的 44 个表动词均可在 `@dplyr` 中调用，涵盖筛选、分组汇总、连接、宽长转换、嵌套和缺测处理。
 - **查询写法**：单步把表放在第一个参数，如 `@dplyr summarise(df, avg=mean(Q); by=site)`；多步用 `|>` 串联。`by` 对应 R 的 `.by`，分组只在当前操作内生效。
 - **待对齐 R dplyr**：单次 `across` 应用多个函数，以及连接的默认重名后缀。参见[逐项清单](julia/README.md#与-tidierdatajl-对照)。
-- **性能**：10 万行、十一项同语义查询，dplyr.jl 对 TidierData 首次执行 **11/11** 更快，稳定执行 **10/11** 更快；复杂查询另列对照。[三方绝对耗时与复现命令](bench/README.md#表操作10-万行三方对照)。
+- **性能**：10 万行、十一项同语义查询，dplyr.jl 对 TidierData 首次执行 **11/11** 更快，稳定执行 **9/11** 更快；复杂查询另列对照。[三方绝对耗时与复现命令](bench/README.md#表操作10-万行三方对照)。
 
-![10 万行数据上十一项表操作的首次与稳定执行耗时：R dplyr、TidierData.jl 与 dplyr.jl 对照](bench/verbs.svg)
+![R dplyr、TidierData.jl 与 dplyr.jl 的首次及稳定耗时：左侧为 10 万行上的 11 项单动词，右侧为 3 项真实数据工作流](bench/verbs.svg)
 
 ## 使用
 

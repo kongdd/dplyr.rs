@@ -42,7 +42,7 @@ function column_operand(x, inputs, bindings)
     elseif x isa Union{Number,Char,String,Nothing,Missing}
         return ColumnLiteral(x)
     elseif Meta.isexpr(x, :escape, 1)
-        name = only(x.args)
+        name = x.args[1]
         name isa Symbol && name in (:missing, :nothing, :NaN, :Inf) || return nothing
         return ColumnLiteral(column_binding!(bindings, name))
     elseif !Meta.isexpr(x, :call) || isempty(x.args)
@@ -55,7 +55,7 @@ function column_operand(x, inputs, bindings)
         isempty(args) && return nothing
         f = popfirst!(args)
         if Meta.isexpr(f, :escape, 1)
-            name = only(f.args)
+            name = f.args[1]
             name isa Symbol && name in row_calls || return nothing
             f = column_binding!(bindings, name)
         elseif f === :query_compare
@@ -66,11 +66,11 @@ function column_operand(x, inputs, bindings)
             return nothing
         end
     elseif Meta.isexpr(f, :escape, 1) && length(args) == 1
-        name = only(f.args)
+        name = f.args[1]
         name isa Symbol && name in (reductions..., :length, :skipmissing, :prod) || return nothing
         f = column_binding!(bindings, name)
-    elseif f === :Ref && length(args) == 1 && Meta.isexpr(only(args), :escape, 1)
-        name = only(only(args).args)
+    elseif f === :Ref && length(args) == 1 && Meta.isexpr(args[1], :escape, 1)
+        name = args[1].args[1]
         name isa Symbol && name in comparisons || return nothing
         op = column_binding!(bindings, name)
         return ColumnCall(Ref, ColumnOperand[ColumnLiteral(op)], false)

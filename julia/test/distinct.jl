@@ -6,6 +6,7 @@
     @test isequal((@dplyr df distinct(x; keep_all=true)), df[[1, 3, 6], :])
     @test isequal((@dplyr df distinct(x, g)), df[[1, 3, 4, 6], [:x, :g]])
     @test isequal((@dplyr df[1:0, :] distinct(x)), df[1:0, [:x]])
+    @test isequal((@dplyr df[1:1, :] distinct(x)), df[1:1, [:x]])
     @test isempty(@dplyr DataFrame() distinct())
 
     grouped = @dplyr df |> group_by(g; drop=false) |> distinct(x)
@@ -21,6 +22,55 @@
     @test isequal((@dplyr subgroups |> distinct(x; keep_all=true) |> ungroup()), df[[3, 6], :])
     @test_throws ArgumentError @dplyr df distinct(absent)
     @test_throws ArgumentError macroexpand(@__MODULE__, :(@dplyr df distinct(x; other=true)))
+end
+
+@testset "distinct mixed keys across the small-table cutoff" begin
+    df = DataFrame(year=[2001, 2002, 2001, 2001, 2001, 2001, 2002, 2001, 2001],
+                   name=["a", "a", "a", "a", "b", "a", "a", "a", "a"],
+                   peak=[-0.0, NaN, NaN, +0.0, NaN, missing, NaN, NaN, missing])
+    rows = [1, 2, 3, 5, 6]
+    for n in (119, 256, 257)
+        repeated = df[mod1.(1:n, nrow(df)), :]
+        repeated.id = 1:n
+        @test isequal((@dplyr repeated distinct(year, name, peak; keep_all=true)), repeated[rows, :])
+    end
+    table_view = view(df, :, :)
+    @test isequal((@dplyr table_view distinct()), df[rows, :])
+end
+
+struct DistinctHashCollision
+    value::Int
+end
+
+Base.hash(::DistinctHashCollision, ::UInt) = UInt(0)
+
+@testset "distinct collisions preserve first rows" begin
+    df = DataFrame(g=[1, 2, 1, 2, 1, 2, 1, 2, 2],
+                   x=DistinctHashCollision.([0, 0, 1, 1, 2, 1, 1, 0, 2]), id=1:9)
+    rows = [1, 2, 3, 4, 5, 9]
+    keys = AbstractVector[df.g, df.x]
+    # Force all non-representatives into the same probe chain, including across parents.
+    @test findall(dplyr.distinct_first_rows(keys, nrow(df))) == rows
+    @test !dplyr.distinct_fast_key(df.x)
+    @test isequal((@dplyr df distinct(g, x; keep_all=true)), df[rows, :])
+end
+
+@testset "distinct DataFrames fallback across the small-table cutoff" begin
+    wide = Int64(1) << 53
+    rounded = Float64(wide + 2)
+    # Integer refpool offsets can round for mixed numbers and large homogeneous floats.
+    for key in (Union{Int64,Float64}[rounded, wide + 3],
+                Real[rounded, wide + 3],
+                Union{Missing,Float64}[rounded, missing]), n in (256, 257)
+        df = DataFrame(g=[1, 1, 2, 2][mod1.(1:n, 4)], x=key[mod1.(1:n, 2)], id=1:n)
+        expected = df[.!DataFrames.nonunique(df, :x), :]
+        @test isequal((@dplyr df distinct(x; keep_all=true)), expected)
+
+        grouped = @dplyr df |> group_by(g) |> distinct(x; keep_all=true)
+        expected_grouped = df[.!DataFrames.nonunique(df, [:g, :x]), :]
+        @test groupcols(grouped) == [:g]
+        @test isequal(parent(grouped), expected_grouped)
+    end
 end
 
 @testset "n_distinct" begin

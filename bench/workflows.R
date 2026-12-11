@@ -40,7 +40,35 @@ if (case == "pbc") {
 if (case == "flight_peaks") d$flight_row <- seq_len(nrow(d))
 center <- function(x) x - mean(x)
 square <- function(x) x^2
+
+# Huber IRLS with a fixed cutoff in sales units and an initial least-squares fit.
+huber_slope <- function(temperature, y) {
+  x <- temperature - mean(temperature)
+  terms <- cbind(1, x, y, x * x, x * y)
+  intercept <- slope <- 0
+  w <- rep(1, length(x))
+  for (iter in seq_len(100L)) {
+    if (iter > 1L) w <- pmin.int(1, 7 / abs(y - (intercept + slope * x)))
+    s <- crossprod(w, terms)
+    det <- s[1] * s[4] - s[2]^2
+    if (det <= 0) stop("singular fit")
+    a <- (s[3] * s[4] - s[2] * s[5]) / det
+    b <- (s[1] * s[5] - s[2] * s[3]) / det
+    if (iter > 1L && max(abs(a - intercept), abs(b - slope)) <= 1e-8) return(b)
+    intercept <- a
+    slope <- b
+  }
+  stop("Huber fit did not converge")
+}
+if (case == "huber" && mode == "verify") {
+  # Six clean points and one outlier: the clipped score adds 7 / 4 to the slope.
+  x <- c(-1, -1, 0, 0, 1, 1, 1)
+  y <- 2 * x + c(0, 0, 0, 0, 0, 0, 30)
+  stopifnot(abs(huber_slope(x, y) - (2 + 7 / 4)) < 1e-8)
+}
+
 code <- switch(case,
+  huber = "d |> group_by(store) |> summarise(slope = huber_slope(temperature, sales))",
   pbc = "d |> filter(day > 0, !is.na(chol), !is.na(platelet)) |>
     inner_join(patients, by = 'id') |> group_by(stage, sex) |>
     summarise(visits = n(), average = mean(chol), .groups = 'drop') |> arrange(stage, sex)",

@@ -123,11 +123,19 @@ end
     @test isempty(@dplyr df[1:0, :] filter(!isnan(x)))
     @test (@dplyr view(df, [6, 1, 5, 2], :) filter(!isnan(x))).id == [6, 5]
     @test (@dplyr df filter(!isnan(x), !isinf(x))).id == [4, 5]
+    @test (@dplyr df filter(id > 2, !ismissing(x), isfinite(x))).id == [4, 5]
+    @test isempty(@dplyr df[1:0, :] filter(id > 2, !ismissing(x)))
     @test (@dplyr df filter(!isnan(x); by=g)).id == [3, 4, 5, 6]
+
+    seen = Int[]
+    record(ids) = (append!(seen, ids); ids .< 5)
+    @test (@dplyr df filter(id > 2, record(id), !ismissing(x))).id == [3, 4]
+    @test seen == df.id
+    @test_throws ArgumentError (@dplyr df filter(id < 0, x .+ 1))
 
     metadata!(df, "source", "test"; style=:note)
     colmetadata!(df, :x, "units", "kg"; style=:note)
-    filtered = @dplyr df filter(isfinite(x))
+    filtered = @dplyr df filter(id > 0, isfinite(x))
     @test metadata(filtered, "source") == "test"
     @test colmetadata(filtered, :x, "units") == "kg"
     filtered.x[1] = 2.0
@@ -136,15 +144,26 @@ end
     @test groupcols(grouped) == [:g]
     @test !dplyr.drop_policy(grouped)
     @test parent(grouped).id == [3, 4, 5, 6]
+    @test parent(@dplyr df |> group_by(g) |> filter(n() == 3, !isnan(x))).id == [3, 5, 6]
 
     let isnan = ismissing
         @test (@dplyr df filter(!isnan(x))).id == [2, 3, 4, 5, 6, 7]
+        @test (@dplyr df filter(id > 1, isnan(x))).id == Int[]
     end
     let (!) = identity
         @test (@dplyr df filter(!isnan(x))).id == [2, 7]
+        @test (@dplyr df filter(id > 1, !isnan(x))).id == [2, 7]
+    end
+    let ismissing = Base.ismissing
+        function rebind(ids)
+            ismissing = x -> x === 0.0
+            ids .> 1
+        end
+        @test (@dplyr df filter(rebind(id), ismissing(x))).id == [4]
     end
     text = DataFrame(x=["a", missing, "b"])
     @test (@dplyr text filter(!ismissing(x))).x == ["a", "b"]
+    @test (@dplyr text filter(!ismissing(x), x != "a")).x == ["b"]
 end
 
 @testset "column expressions" begin

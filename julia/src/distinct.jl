@@ -24,12 +24,67 @@ function comparison_keys(df, keys)
     table, by
 end
 
+function distinct_fast_key(col)
+    col isa Vector || return false
+    eltype(col) === Missing && return true
+    T = Base.nonmissingtype(eltype(col))
+    isconcretetype(T) || return false
+    T <: Union{Bool,Int,String,Symbol} && return true
+    T <: Base.IEEEFloat || return false
+    # DataFrames' integer refpool subtracts an offset that must stay exact in T.
+    bound = maxintfloat(T)
+    all(x -> ismissing(x) || !isfinite(x) || abs(x) < bound, col)
+end
+
+function distinct_refine!(next, parents, slots, col::Vector)
+    fill!(slots, 0)
+    mask = length(slots) - 1
+    @inbounds for i in eachindex(parents, col)
+        p, x = parents[i], col[i]
+        # The old representative is already first in its subgroup.
+        if p == i || isequal(x, col[p])
+            next[i] = p
+            continue
+        end
+        slot = Int(hash(x, UInt(p)) & UInt(mask)) + 1
+        while true
+            j = slots[slot]
+            if j == 0
+                next[i] = slots[slot] = UInt16(i)
+                break
+            elseif p == parents[j] && isequal(x, col[j])
+                next[i] = j
+                break
+            end
+            slot = (slot & mask) + 1
+        end
+    end
+end
+
+const DISTINCT_SMALL_ROWS = 256
+
+function distinct_first_rows(keycols, n)
+    n <= 1 && return trues(n)
+    # Small-table row IDs fit in UInt16; reuse the same half-full hash table per key.
+    parents, next = ones(UInt16, n), Vector{UInt16}(undef, n)
+    slots = zeros(UInt16, nextpow(2, 2n))
+    for col in keycols
+        distinct_refine!(next, parents, slots, col)
+        parents, next = next, parents
+    end
+    parents .== eachindex(parents)
+end
+
 function distinct_table(table, columns; keep_all::Bool=false)
     df, keys = plain_table(table), group_keys(table)
     by = isempty(columns) ? propertynames(df) : union(setdiff(keys, columns), columns)
     # Normalize comparison keys, never the rows returned to the caller.
     keycols = AbstractVector[distinct_key_column(df[!, c]) for c in by]
-    first_rows = .!nonunique(DataFrame(keycols, by; copycols=false))
+    first_rows = if nrow(df) <= DISTINCT_SMALL_ROWS && all(distinct_fast_key, keycols)
+        distinct_first_rows(keycols, nrow(df))
+    else
+        .!nonunique(DataFrame(keycols, by; copycols=false))
+    end
     out = df[first_rows, keep_all ? Colon() : by]
     regroup_like(out, table)
 end
