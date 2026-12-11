@@ -42,8 +42,8 @@ if (mode == "verify") {
   query <- parse(text = code)
   batch <- if (case == "mutate") 1L else 20L
   for (i in seq_len(as.integer(args[4]))) {
-    t <- proc.time()[["elapsed"]]
+    t <- as.numeric(Sys.time())
     for (j in seq_len(batch)) eval(query)
-    cat((proc.time()[["elapsed"]] - t) / batch, "\n")
+    cat((as.numeric(Sys.time()) - t) / batch, "\n")
   }
 }

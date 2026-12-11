@@ -44,8 +44,10 @@ def measure(workload, path, reps, label=None):
             results[j].append(once(commands[j], path))
     for name, cmd, results_for_engine in zip(names, commands, results):
         _, first, rss = zip(*results_for_engine)
-        warm = output(cmd, "warm", path, reps).splitlines()
-        assert len(warm) == reps
+        # The UDF workflow times individual calls, not batches of 20.
+        warm_reps = max(41, reps) if workload == "mutate" else reps
+        warm = output(cmd, "warm", path, warm_reps).splitlines()
+        assert len(warm) == warm_reps
         print(f"| {label} | {name} | {median(first):.3f} | "
               f"{1000 * median(map(float, warm)):.3f} | {median(rss):.1f} |", flush=True)
 

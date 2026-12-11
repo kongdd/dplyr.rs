@@ -65,12 +65,57 @@ function plan(block)
             throw(ArgumentError("expected filter → optional group_by → summarise; got $call"))
         end
     end
-    inputs, steps, outputs
+    (; inputs, steps, outputs)
 end
 
 function native_query(df, block)
     names, steps, outputs = plan(block)
     :(_run($df, $(QuoteNode(names)), $(QuoteNode(steps)), $(QuoteNode(outputs))))
+end
+
+function mutation(arg)
+    Meta.isexpr(arg, :kw, 2) && first(arg.args) isa Symbol || throw(ArgumentError("expected name = f(column, ...)"))
+    name, rhs = arg.args
+    rowwise = Meta.isexpr(rhs, :., 2) && Meta.isexpr(rhs.args[2], :tuple)
+    rowwise || Meta.isexpr(rhs, :call) || throw(ArgumentError("expected f(column, ...) or f.(column, ...)"))
+    inputs = rowwise ? rhs.args[2].args : rhs.args[2:end]
+    !isempty(inputs) && all(x -> x isa Symbol, inputs) || throw(ArgumentError("expected column names in $rhs"))
+    :(Mutation($(QuoteNode(name)), $(QuoteNode(Symbol[inputs...])), $(esc(first(rhs.args))), $rowwise))
+end
+
+function mutate_tail(keys, tail)
+    isempty(tail) && return nothing
+    block(calls) = plan(Expr(:block, calls...))
+    isempty(keys) && return (full=block(tail), compact=nothing)
+    # Filters act on the mutated rows before Rust groups them for the final summary.
+    pos = something(findfirst(call -> !is_call(call, :filter), tail), length(tail) + 1)
+    insert!(tail, pos, Expr(:call, :group_by, keys...))
+    full = block(tail)
+    tail[pos] = Expr(:call, :group_by, gensym(:group))
+    compact = block(tail)
+    (full=full, compact=isdisjoint(keys, compact.inputs) ? compact : nothing)
+end
+
+function mutate_query(df, calls, last_mutate)
+    keys = Symbol[]
+    for (i, call) in enumerate(calls[1:last_mutate])
+        if is_call(call, :filter)
+            k, col, value = filter_parts(call)
+            df = :(_before_mutate($df, $(getfield(Base, comparisons[k])), $(QuoteNode(col)), $value))
+        elseif is_call(call, :group_by)
+            cols = call.args[2:end]
+            isempty(keys) && !isempty(cols) && all(x -> x isa Symbol, cols) || throw(ArgumentError("expected one group_by(columns...)"))
+            append!(keys, cols)
+        elseif is_call(call, :mutate)
+            length(call.args) > 1 || throw(ArgumentError("expected mutate(name = f(column), ...)"))
+            mutations = map(mutation, call.args[2:end])
+            tail = i == last_mutate ? mutate_tail(keys, calls[i+1:end]) : nothing
+            df = :(_mutate!(DataFrame($df), $(QuoteNode(copy(keys))), [$(mutations...)], $(QuoteNode(tail))))
+        else
+            throw(ArgumentError("expected filter, group_by or mutate; got $call"))
+        end
+    end
+    df
 end
 
 """Query a DataFrame with filter, group_by, mutate and summarise."""

@@ -22,6 +22,7 @@ end
 
 include("plan.jl")
 include("mutate.jl")
+include("grouped_mutate.jl")
 
 const runptr = Ref{Ptr{Cvoid}}(C_NULL)
 const freeptr = Ref{Ptr{Cvoid}}(C_NULL)
@@ -225,6 +226,17 @@ end
         group_by(a, b)
         mutate(y = sum(v), z = abs.(y))
     end
+    # Compile grouped handoff and key restoration without calling the native library.
+    groupcols = [:a, :b]
+    plans = mutate_tail(groupcols, [:(summarise(rows = n(), total = sum(v)))])
+    precompile(_mutate!, (DataFrame, typeof(groupcols), Vector{Mutation}, typeof(plans)))
+    restore_group_keys(obs, groupcols, DataFrame(id=[2, 1], rows=UInt32[1, 1], total=[2., 1.]), :id)
+    for w in 0:7
+        precompile(append_bytes!, (Vector{Int64}, Vector{String}, Val{w}))
+    end
+    groups = groupby(obs, partition_keys(obs, groupcols, :id); sort=false)
+    write_column!(obs, groups, Mutation(:v2, [:v], reverse, false), obs.v)
+    write_column!(obs, groups, Mutation(:v3, [:v2], abs, true), obs.v2)
     # Exercise the result schema without calling Rust during package precompilation.
     DataFrame(AbstractVector[Int64[1], Float64[2], UInt32[1]], [:key, :value, :rows]; copycols=false)
     for T in (Int64, Float64, String)

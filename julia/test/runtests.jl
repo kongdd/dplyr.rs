@@ -82,6 +82,81 @@ end
     @test_throws ArgumentError (@dplyr df mutate(y = bad(x)))
 end
 
+@testset "reuse string groups after mutate" begin
+    d = DataFrame(k=["b", missing, "a", "a", "b", "a"], j=["q", "p", "q", "p", "q", "p"], x=[1, 2, 3, 4, 5, 6])
+    reuse(d) = @dplyr d begin
+        group_by(k, j)
+        mutate(total = sum(x))
+        filter(total > 2)
+        summarise(n = n(), lo = minimum(x), hi = maximum(total))
+    end
+    reference(d) = @dplyr d begin
+        filter(total > 2)
+        group_by(k, j)
+        summarise(n = n(), lo = minimum(x), hi = maximum(total))
+    end
+    for rows in (1:6, 1:0, 2:2)
+        df = d[rows, :]
+        mutated = @dplyr df begin
+            group_by(k, j)
+            mutate(total = sum(x))
+        end
+        @test isequal(reuse(df), reference(mutated))
+    end
+    d.x[2] = 3
+    @test isequal(reuse(d).k, ["a", "a", "b", missing])
+    @test_throws ArgumentError (@dplyr d begin
+        group_by(k)
+        mutate(total = sum(x))
+        summarise(bad = mean(k))
+    end)
+end
+
+@testset "short string partitions and grouped broadcasts" begin
+    for (a, b) in ((["界", "海", "界"], ["\0x", "x\0", "\0x"]),
+                   (["", "", ""], ["", "", ""]),
+                   (["a", "ab", "a"], ["bc", "c", "bc"]),
+                   (fill("long-key", 3), ["b", "a", "b"]))
+        d = DataFrame(; a, b, x=[2., 3., 5.])
+        seen = Float64[]
+        record(x) = (push!(seen, x); x^2)
+        result = @dplyr d begin
+            group_by(a, b)
+            mutate(y = record.(x))
+            summarise(total = sum(y))
+        end
+        reference = @dplyr DataFrame(; a, b, y=d.x.^2) begin
+            group_by(a, b)
+            summarise(total = sum(y))
+        end
+        @test result == reference
+        @test seen == reduce(vcat, [g.x for g in groupby(d, [:a, :b]; sort=false)])
+    end
+    d = DataFrame(k=["b", "a", "b"], x=[2., 3., 5.])
+    calls = Vector{Float64}[]
+    reverse_group(x) = (push!(calls, collect(x)); reverse(x))
+    result = @dplyr d begin
+        group_by(k)
+        mutate(y = reverse_group(x))
+        filter(y >= 5)
+        summarise(first_x = minimum(x))
+    end
+    @test calls == [[2., 5.], [3.]]
+    @test result == DataFrame(k=["b"], first_x=[2.])
+    wrong(x) = [1.]
+    @test_throws ArgumentError (@dplyr d begin
+        group_by(k)
+        mutate(y = wrong(x))
+        summarise(total = sum(y))
+    end)
+    x = [NaN, -Inf, 1., Float64(2^53), Inf]
+    d = DataFrame(; x)
+    for op in (>, >=, <, <=, ==, !=), cutoff in (1, 2^53+1)
+        got = dplyr._before_mutate(d, op, :x, cutoff)
+        @test got.x == [v for v in x if !isnan(v) && op(v, cutoff)]
+    end
+end
+
 @testset "string group ranks" begin
     for keys in (String[], Union{Missing,String}[missing, missing], ["a", "a", "界"],
                  ["界", missing, "", "a", missing, "界"], ["a", "b", "c", "a"])
