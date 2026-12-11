@@ -3,6 +3,17 @@ const comparisons = (:>, :>=, :<, :<=, :(==), :(!=))
 const reductions = (:mean, :sum, :minimum, :maximum)
 is_call(x, f) = Meta.isexpr(x, :call) && first(x.args) === f
 
+query_calls(block) = Meta.isexpr(block, :block) ? filter(x -> !(x isa LineNumberNode), block.args) : [block]
+
+function filter_parts(call)
+    cond = only(call.args[2:end])
+    Meta.isexpr(cond, :call, 3) || throw(ArgumentError("expected filter(column > number)"))
+    op, x, value = cond.args
+    k = findfirst(==(op), comparisons)
+    !isnothing(k) && x isa Symbol && value isa Union{Int64,Float64} || throw(ArgumentError("unsupported filter: $cond"))
+    k, x, value
+end
+
 function plan(block)
     inputs, outputs, steps = Symbol[], Symbol[], Step[]
     function column(x)
@@ -14,16 +25,12 @@ function plan(block)
         x isa Symbol && !(x in outputs) || throw(ArgumentError("invalid or duplicate output: $x"))
         push!(outputs, x)
     end
-    calls = Meta.isexpr(block, :block) ? filter(x -> !(x isa LineNumberNode), block.args) : [block]
+    calls = query_calls(block)
     !isempty(calls) && is_call(last(calls), :summarise) || throw(ArgumentError("end the query with summarise(...)"))
     grouped = false
     for (j, call) in enumerate(calls)
         if is_call(call, :filter) && !grouped && length(call.args) == 2
-            cond = call.args[2]
-            Meta.isexpr(cond, :call, 3) || throw(ArgumentError("expected filter(column > number)"))
-            op, x, value = cond.args
-            k = findfirst(==(op), comparisons)
-            !isnothing(k) && value isa Union{Int64,Float64} || throw(ArgumentError("unsupported filter: $cond"))
+            k, x, value = filter_parts(call)
             s = value isa Int64 ? Step(k-1, column(x), value, 0) : Step(k+5, column(x), 0, value)
             push!(steps, s)
         elseif is_call(call, :group_by) && !grouped && length(call.args) > 1
@@ -61,8 +68,15 @@ function plan(block)
     inputs, steps, outputs
 end
 
-"""Run filter → optional group_by → summarise on a DataFrame, collecting once in Rust."""
-macro dplyr(df, block)
+function native_query(df, block)
     names, steps, outputs = plan(block)
-    :(_run($(esc(df)), $(QuoteNode(names)), $(QuoteNode(steps)), $(QuoteNode(outputs))))
+    :(_run($df, $(QuoteNode(names)), $(QuoteNode(steps)), $(QuoteNode(outputs))))
+end
+
+"""Query a DataFrame with filter, group_by, mutate and summarise."""
+macro dplyr(df, block)
+    calls = query_calls(block)
+    last_mutate = findlast(x -> is_call(x, :mutate), calls)
+    isnothing(last_mutate) && return native_query(esc(df), block)
+    mutate_query(esc(df), calls, last_mutate)
 end

@@ -6,6 +6,7 @@
 
 # 交付前验证
 
+- **优先本地验证，节省 GitHub Actions 额度。** 默认在本机运行受影响的格式、编译、测试、示例和基准；不要用推送或手动触发 Actions 代替本地检查。确需跨平台验证或发布时，先说明范围和原因，再由用户确认；不要重复跑已验证的矩阵。
 - 每轮写完立即检查本轮修改的文件，不等用户提醒。优先检查文件格式，并编译对应目标或运行对应测试；默认不跑全工作区检查。
 - 例如修改 `examples/flood_divide.rs`，用 `rustfmt --check --edition 2021 examples/flood_divide.rs` 和 `cargo check --example flood_divide`。若改了行为，再运行该示例并核对输出。
 - 若 VS Code 标红而 Cargo 检查通过，单独查看 rust-analyzer 的诊断和工作区加载日志。

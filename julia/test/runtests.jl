@@ -47,6 +47,41 @@ mean_ref(x) = sum(x) / length(x)
     @test dplyr.plan(:(summarise(x = sum(Q))))[1] == [:Q]
 end
 
+@testset "Julia functions in mutate" begin
+    df = DataFrame(k=[2, 1, 2], x=[4, 3, 8], tag=["a", "b", "c"])
+    offset = 5
+    score(x, y) = x^2 + y + offset
+    center(x) = x .- minimum(x)
+    got = @dplyr df begin
+        group_by(k)
+        mutate(k = zero.(k), delta = center(x), s = score.(delta, x))
+    end
+    @test got == DataFrame(k=[0, 0, 0], x=df.x, tag=df.tag, delta=[0, 0, 4], s=[9, 8, 29])
+    @test df.k == [2, 1, 2] && !hasproperty(df, :s)
+    res = @dplyr df begin
+        filter(x > 3)
+        group_by(k)
+        mutate(m = maximum(x), delta = center(x))
+        summarise(total = sum(delta), high = maximum(m))
+    end
+    @test Tuple(only(res)) == (2, 4, 8)
+    nullable = DataFrame(k=["b", missing, "b", missing], x=[4., 3., missing, NaN])
+    center_valid(x) = x .- minimum(v for v in skipmissing(x) if !isnan(v))
+    reset(_) = 0
+    res = @dplyr nullable begin
+        group_by(k)
+        mutate(k = reset.(k), delta = center_valid(x))
+        filter(delta >= 0)
+        summarise(rows = n(), total = sum(delta))
+    end
+    @test Tuple(only(res)) == (0, 2, 0)
+    @test isequal(nullable.k, ["b", missing, "b", missing])
+    @test (@dplyr df mutate(s = uppercase.(tag))).s == ["A", "B", "C"]
+    @test isempty(@dplyr df[1:0, :] mutate(y = abs.(x)))
+    bad(x) = [1, 2]
+    @test_throws ArgumentError (@dplyr df mutate(y = bad(x)))
+end
+
 @testset "string group ranks" begin
     for keys in (String[], Union{Missing,String}[missing, missing], ["a", "a", "界"],
                  ["界", missing, "", "a", missing, "界"], ["a", "b", "c", "a"])
@@ -83,6 +118,42 @@ end
     @test only(roots) === df.k.codes && input.data == pointer(df.k.codes)
     @test levels === df.k.levels
     @test_throws ArgumentError (@dplyr df summarise(total = sum(k)))
+end
+
+@testset "encode only candidate string keys" begin
+    df = DataFrame(x=zeros(5000), k=fill!(Vector{Union{String,Missing}}(undef, 5000), "unused"),
+                   j=fill("unused", 5000))
+    df.x[1:6] = [NaN, -Inf, 15.0, nextfloat(15.0), Inf, 80.0]
+    df.k[4:6] = ["界", missing, "a"]
+    df.j[4:6] = ["b", "a", "a"]
+    code = quote
+        filter(x > 15)
+        group_by(k, j)
+        summarise(rows = n())
+    end
+    names, steps, _ = dplyr.plan(code)
+    @test dplyr.key_candidates(df, names, steps) == [4, 5, 6]
+    grouped(d) = @dplyr d begin
+        filter(x > 15)
+        filter(x < 100.0)
+        group_by(k, j)
+        summarise(rows = n())
+    end
+    encoded = DataFrame(x=df.x, k=group_key(df.k), j=group_key(df.j); copycols=false)
+    @test isequal(grouped(df), grouped(encoded))
+    @test isequal(grouped(df).k, ["a", "界"])
+    @test isnothing(dplyr.key_candidates(encoded, names, steps))
+    empty = @dplyr df begin
+        filter(x > 15.5)
+        filter(x < 0)
+        group_by(k, j)
+        summarise(rows = n())
+    end
+    @test isempty(empty)
+    df.x .= 15.0
+    @test isempty(grouped(df))
+    df.x .= 80.0
+    @test isnothing(dplyr.key_candidates(df, names, steps))
 end
 
 @testset "numeric reduction contracts" begin

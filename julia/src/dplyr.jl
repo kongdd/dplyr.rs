@@ -1,6 +1,6 @@
 module dplyr
 
-using DataFrames: AbstractDataFrame, DataFrame, nrow
+using DataFrames: AbstractDataFrame, DataFrame, Not, groupby, groupindices, nrow, select!, transform!
 using Libdl: dlext, dlopen, dlsym
 using PrecompileTools: @compile_workload
 
@@ -21,6 +21,7 @@ struct Step
 end
 
 include("plan.jl")
+include("mutate.jl")
 
 const runptr = Ref{Ptr{Cvoid}}(C_NULL)
 const freeptr = Ref{Ptr{Cvoid}}(C_NULL)
@@ -64,15 +65,24 @@ function string_ranks(v::AbstractVector{T}) where T
         return codes, levels
     end
 
-    # Hash each row once; after sorting the distinct keys, remap integers only.
+    codes = Vector{Int64}(undef, length(v))
+    rank_keys!(codes, v, eachindex(v))
+end
+
+# Hash candidate rows once; after sorting the distinct keys, remap integers only.
+function rank_keys!(codes, v::AbstractVector{T}, rows) where T
     ids = Dict{T,Int64}()
-    codes = Int64[get!(ids, s, length(ids) + 1) for s in v]
+    for i in rows
+        codes[i] = get!(ids, v[i], length(ids) + 1)
+    end
     levels = sort!(collect(keys(ids)))
     rank = Vector{Int64}(undef, length(levels))
     for (i, s) in enumerate(levels)
         rank[ids[s]] = i
     end
-    map!(id -> rank[id], codes, codes)
+    for i in rows
+        codes[i] = rank[codes[i]]
+    end
     codes, levels
 end
 
@@ -96,10 +106,32 @@ an existing DataFrame with `df[!, :site] = group_key(df[!, :site])`.
 group_key(v::Union{AbstractVector{String},AbstractVector{Union{String,Missing}}}) =
     GroupKey(string_ranks(v)...)
 
-function prepare(v, key_only, roots)
+plain_string(v) = Base.nonmissingtype(eltype(v)) === String && !(v isa GroupKey)
+
+function key_candidates(df, names, steps)
+    nrow(df) >= 4096 || return nothing
+    s = first(steps)
+    # A positive finite Float64 `>` comparison is identical to the native R-style
+    # filter (NaNs never pass). Leave other predicates and numeric types to Rust.
+    s.op in (0, 6) || return nothing
+    cutoff = s.op == 0 ? Float64(s.integer) : s.real
+    0 < cutoff < Inf && (s.op != 0 || cutoff == s.integer) || return nothing
+    v = df[!, names[s.column+1]]
+    v isa Vector{Float64} || return nothing
+    any(step -> step.op == 12 && plain_string(df[!, names[step.column+1]]), steps) || return nothing
+    keep = v .> cutoff
+    count(keep) <= length(v) ÷ 2 ? findall(keep) : nothing
+end
+
+function prepare(v, key_only, roots, candidates=nothing)
     T = Base.nonmissingtype(eltype(v))
     if T === String && key_only
-        codes, levels = string_ranks(v)
+        # Code 0 is never a level. Rust still performs the complete filter.
+        codes, levels = if isnothing(candidates) || v isa GroupKey
+            string_ranks(v)
+        else
+            rank_keys!(zeros(Int64, length(v)), v, candidates)
+        end
         return numeric(codes, Int64, roots, 1), levels
     end
     T === Int64 && return numeric(v, T, roots, 1), nothing
@@ -142,9 +174,10 @@ function _run(df::AbstractDataFrame, names, steps, outputs)
     inputs = Input[]
     roots = Any[]
     out = Output(Vector{AbstractVector}(undef, length(outputs)), Any[nothing for _ in outputs], nothing)
+    candidates = key_candidates(df, names, steps)
     for (i, name) in enumerate(names)
         key_only = all(s -> s.column != i-1 || s.op in (12, 13), steps)
-        x, levels = prepare(df[!, name], key_only, roots)
+        x, levels = prepare(df[!, name], key_only, roots, candidates)
         push!(inputs, x)
         if !isnothing(levels)
             out.levels[findfirst(==(name), outputs)] = levels
@@ -183,6 +216,15 @@ end
         summarise(rows = n(), s = sum(x), m = mean(x, na_rm = true),
                   lo = minimum(x), hi = maximum(x, na_rm = false))
     end))
+    # Cache the transform machinery; a caller's own kernel is still compiled on first use.
+    obs = DataFrame(a=["k", "k"], b=["x", "y"], v=[1., 2.])
+    macroexpand(@__MODULE__, :(@dplyr df mutate(y = identity(v))))
+    @dplyr obs mutate(y = abs.(v))
+    @dplyr obs begin
+        filter(v > 0)
+        group_by(a, b)
+        mutate(y = sum(v), z = abs.(y))
+    end
     # Exercise the result schema without calling Rust during package precompilation.
     DataFrame(AbstractVector[Int64[1], Float64[2], UInt32[1]], [:key, :value, :rows]; copycols=false)
     for T in (Int64, Float64, String)
@@ -192,6 +234,7 @@ end
     end
     for v in (["b", "a"], [missing, "a"])
         prepare(v, true, Any[])
+        prepare(v, true, Any[], [2])
         df = DataFrame(site=v; copycols=false)
         df[!, :site] = group_key(df[!, :site])
         prepare(df[!, :site], true, Any[])
