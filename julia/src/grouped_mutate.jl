@@ -14,13 +14,17 @@ end
 
 function partition_keys(out, keys, id)
     nrow(out) == 0 && return keys
-    cols = [out[!, k] for k in keys]
-    all(v -> v isa Vector{String}, cols) || return keys
-    widths = [ncodeunits(first(v)) for v in cols]
-    sum(widths) <= 7 || return keys
+    width = 0
+    for key in keys
+        col = out[!, key]
+        col isa Vector{String} || return keys
+        width += ncodeunits(first(col))
+        width <= 7 || return keys
+    end
     codes = zeros(Int64, nrow(out))
-    for (col, width) in zip(cols, widths)
-        append_bytes!(codes, col, Val(width)) || return keys
+    for key in keys
+        col = out[!, key]::Vector{String}
+        append_bytes!(codes, col, Val(ncodeunits(first(col)))) || return keys
     end
     out[!, id] = codes
     [id]

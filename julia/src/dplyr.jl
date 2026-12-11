@@ -128,6 +128,33 @@ function key_candidates(df, names, steps)
     count(keep) <= length(v) ÷ 2 ? findall(keep) : nothing
 end
 
+struct PackedKeys end
+
+# Seven bytes plus the length fit in a positive Int64. Big-endian order with
+# length as the tie-breaker matches string order, even with embedded NULs.
+function pack_keys!(codes, v::Vector{String}, rows)
+    @inbounds for i in rows
+        s = v[i]
+        w = ncodeunits(s)
+        w <= 7 || return false
+        code = w + 1  # Reserve zero for non-candidates.
+        for j in 1:w
+            code |= Int64(codeunit(s, j)) << (60 - 8j)
+        end
+        codes[i] = code
+    end
+    true
+end
+
+function unpack_key(code)
+    w = (code & 15) - 1
+    w >= 0 || error("unencoded string key")
+    String(UInt8[(code >> (60 - 8j)) % UInt8 for j in 1:w])
+end
+
+restore_keys(levels, raw) = levels[raw]
+restore_keys(::PackedKeys, raw) = unpack_key.(raw)
+
 function prepare(v, key_only, roots, candidates=nothing)
     T = Base.nonmissingtype(eltype(v))
     if T === String && key_only
@@ -135,7 +162,12 @@ function prepare(v, key_only, roots, candidates=nothing)
         codes, levels = if isnothing(candidates) || v isa GroupKey
             string_ranks(v)
         else
-            rank_keys!(zeros(Int64, length(v)), v, candidates)
+            codes = zeros(Int64, length(v))
+            if v isa Vector{String} && pack_keys!(codes, v, candidates)
+                codes, PackedKeys()
+            else
+                rank_keys!(codes, v, candidates)
+            end
         end
         return numeric(codes, Int64, roots, 1), levels
     end
@@ -152,7 +184,7 @@ end
 
 function unpack(::Type{T}, data, n, valid, offset, levels) where T
     raw = unsafe_wrap(Vector{T}, Ptr{T}(data), Int(n); own=false)
-    !isnothing(levels) && return levels[raw]
+    !isnothing(levels) && return restore_keys(levels, raw)
     valid == C_NULL && return copy(raw)
     result = Vector{Union{Missing,T}}(undef, n)
     for i in eachindex(raw)
@@ -210,8 +242,8 @@ precompile(_run, (DataFrame, Vector{Symbol}, Vector{Step}, Vector{Symbol}))
 for T in (Int64, Float64, UInt32)
     precompile(unpack, (Type{T}, Ptr{Cvoid}, Csize_t, Ptr{UInt8}, Csize_t, Nothing))
 end
-for T in (String, Union{Missing,String})
-    precompile(unpack, (Type{Int64}, Ptr{Cvoid}, Csize_t, Ptr{UInt8}, Csize_t, Vector{T}))
+for L in (Vector{String}, Vector{Union{Missing,String}}, PackedKeys)
+    precompile(unpack, (Type{Int64}, Ptr{Cvoid}, Csize_t, Ptr{UInt8}, Csize_t, L))
 end
 @compile_workload begin
     macroexpand(@__MODULE__, :(@dplyr df begin
@@ -222,7 +254,16 @@ end
                   lo = minimum(x), hi = maximum(x, na_rm = false))
     end))
     # Cache the transform machinery; a caller's own kernel is still compiled on first use.
-    obs = DataFrame(a=["k", "k"], b=["x", "y"], v=[1., 2.])
+    obs = DataFrame(a=["k", "k"], b=["x", "y"], i=[1, 2], v=[1., 2.])
+    # Compile the Julia-only table verbs on a tiny frame, never on user data or user functions.
+    @dplyr obs select(a, v)
+    @dplyr obs rename(value = v)
+    @dplyr obs count(a; wt=v, sort=true)
+    @dplyr obs count(a, i; wt=i)
+    @dplyr obs begin
+        group_by(a)
+        summarise(across(where(is_numeric), sum; names="{col}_total"))
+    end
     macroexpand(@__MODULE__, :(@dplyr df mutate(y = identity(v))))
     @dplyr obs mutate(y = abs.(v))
     @dplyr obs begin

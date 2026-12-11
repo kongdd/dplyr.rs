@@ -251,6 +251,7 @@ end
     @test isequal(Tuple(only(all_stats(DataFrame(x=[Inf, -Inf])))), (2, NaN, NaN, -Inf, Inf))
 end
 
+include("sparse_string_keys.jl")
 include("count.jl")
 include("select.jl")
 include("across.jl")
