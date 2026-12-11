@@ -237,6 +237,7 @@ function _run(df::AbstractDataFrame, names, steps, outputs)
 end
 
 # Compile the schema-independent entry points at package installation, not on the first query.
+precompile(var"@dplyr", (LineNumberNode, Module, Expr))
 precompile(_run, (DataFrame, Vector{Symbol}, Vector{Step}, Vector{Symbol}))
 # Compile the dynamically dispatched output copies without loading Rust or saving any pointers.
 for T in (Int64, Float64, UInt32)
