@@ -110,6 +110,39 @@ pub fn last(x: RExpr) -> RExpr {
     out
 }
 
+fn parallel_extreme(x: RExpr, y: RExpr, prefer: fn(Expr, Expr) -> Expr) -> RExpr {
+    x.binary(y, move |x, y, s| {
+        Ok(when(missing(&y, s)?)
+            .then(y.clone())
+            .when(missing(&x, s)?)
+            .then(x.clone())
+            .when(prefer(y.clone(), x.clone()))
+            .then(y)
+            .otherwise(x))
+    })
+}
+
+/// 逐元素取较小值；标量可广播，缺测值不参与比较。
+pub fn pmin(x: RExpr, y: impl Into<RExpr>) -> RExpr {
+    parallel_extreme(x, y.into(), Expr::lt)
+}
+
+/// 逐元素取较大值；标量可广播，缺测值不参与比较。
+pub fn pmax(x: RExpr, y: impl Into<RExpr>) -> RExpr {
+    parallel_extreme(x, y.into(), Expr::gt)
+}
+
+/// 平移 Int64 表达式，保留缺测，超出范围时停在边界。
+pub fn offset(x: RExpr, by: i64) -> RExpr {
+    let x = x.map(|x, s| {
+        let field = x.to_field(s)?;
+        polars_ensure!(field.dtype() == &DataType::Int64, InvalidOperation: "offset requires Int64");
+        Ok(x)
+    });
+    let bounded = if by < 0 { pmax(x, i64::MIN - by) } else { pmin(x, i64::MAX - by) };
+    bounded + by
+}
+
 /// 升序坐标中，相邻差严格超过 max_gap 才另起一组；缺测单独成组。
 pub fn gap_id(x: RExpr, max_gap: impl Into<RExpr>) -> RExpr {
     let prev = lag(x.clone(), 1);
@@ -217,6 +250,58 @@ pub fn paste(x: RExpr, collapse: &str) -> RExpr {
     });
     result.scalar = true;
     result
+}
+
+/// 将 Unix 秒转为 UTC 日期时间（毫秒精度）。
+pub fn as_datetime(x: RExpr) -> RExpr {
+    x.map(|x, _| {
+        Ok((x.cast(DataType::Float64) * pl::lit(1000.0))
+            .strict_cast(DataType::Int64)
+            .cast(DataType::Datetime(TimeUnit::Milliseconds, None)))
+    })
+}
+
+/// 按日期时间格式逐项生成文本。
+pub fn format(x: RExpr, pattern: &str) -> RExpr {
+    let pattern = pattern.to_owned();
+    x.map(move |x, _| Ok(x.dt().strftime(&pattern)))
+}
+
+/// 逐项格式化数值；支持一个 `%f` 或 `%.Nf`（N 为 0–99）。
+pub fn sprintf(pattern: &str, x: RExpr) -> RExpr {
+    let pattern = pattern.to_owned();
+    x.map(move |x, _| {
+        let invalid = || PolarsError::ComputeError("sprintf requires one %f or %.Nf".into());
+        let (prefix, spec) = pattern.split_once('%').ok_or_else(invalid)?;
+        let (digits, suffix) = spec.split_once('f').ok_or_else(invalid)?;
+        let precision = if digits.is_empty() {
+            6
+        } else {
+            digits
+                .strip_prefix('.')
+                .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
+                .and_then(|s| s.parse::<usize>().ok())
+                .filter(|&n| n <= 99)
+                .ok_or_else(invalid)?
+        };
+        if suffix.contains('%') {
+            return Err(invalid());
+        }
+        let (prefix, suffix) = (prefix.to_owned(), suffix.to_owned());
+        Ok(x.strict_cast(DataType::Float64).map_with_fmt_str(
+            move |column| {
+                let values = column.f64()?.iter().map(|value| match value {
+                    None => format!("{prefix}NA{suffix}"),
+                    Some(f64::INFINITY) => format!("{prefix}Inf{suffix}"),
+                    Some(f64::NEG_INFINITY) => format!("{prefix}-Inf{suffix}"),
+                    Some(value) => format!("{prefix}{value:.precision$}{suffix}"),
+                });
+                Ok(StringChunked::from_iter_values(column.name().clone(), values).into_column())
+            },
+            |_, field| Ok(Field::new(field.name().clone(), DataType::String)),
+            "sprintf",
+        ))
+    })
 }
 
 fn shift(x: RExpr, n: i64, forward: bool) -> RExpr {

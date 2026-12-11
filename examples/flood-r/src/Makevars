@@ -1,0 +1,13 @@
+OBJECTS = entrypoint.o
+CARGO ?= cargo
+CARGO_TARGET_DIR ?= $(CURDIR)/rust/target
+RUST_LIB = $(CARGO_TARGET_DIR)/release/libfloodr.a
+PKG_LIBS = $(RUST_LIB) -lpthread -lm -ldl
+
+all: $(SHLIB)
+
+$(SHLIB): rust-build
+
+.PHONY: rust-build
+rust-build:
+	$(CARGO) build --release --manifest-path rust/Cargo.toml --target-dir "$(CARGO_TARGET_DIR)"

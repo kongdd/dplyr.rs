@@ -48,6 +48,19 @@ macro_rules! semi_join {
     };
 }
 
+/// 以 `name = values` 构建表；仅长度为 1 的列按其他列的长度循环填充。
+#[macro_export]
+macro_rules! tibble {
+    ($($name:ident = $values:expr),* $(,)?) => {
+        $crate::DataFrame::new_infer_broadcast(vec![$(
+            $crate::Column::new(
+                stringify!($name).strip_prefix("r#").unwrap_or(stringify!($name)).into(),
+                $values,
+            )
+        ),*]).map($crate::Frame::new)
+    };
+}
+
 /// 构建列式数据表，支持 `name = values` 与 Polars 的字符串列名形式。
 #[macro_export]
 macro_rules! data_table {

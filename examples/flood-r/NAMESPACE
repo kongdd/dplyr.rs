@@ -1,0 +1,3 @@
+useDynLib(floodr, .registration = TRUE)
+importFrom(data.table, is.data.table)
+export(flood_divide_rs)

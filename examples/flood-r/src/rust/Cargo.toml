@@ -1,0 +1,22 @@
+[package]
+name = "floodr"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "lib.rs"
+crate-type = ["staticlib"]
+
+[dependencies]
+dplyr = { path = "../../../.." }
+extendr-api = "0.9"
+polars = { version = "=0.55.2", default-features = false }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+
+[workspace]

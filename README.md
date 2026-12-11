@@ -14,9 +14,9 @@ dplyr = { git = "https://github.com/kongdd/dplyr.rs" }
 ```
 
 ```rust
-use dplyr::{data_table, R};
+use dplyr::{tibble, R};
 
-let d = data_table!(site = ["A", "A", "B"], Q = [1.0, 5.0, 9.0])?;
+let d = tibble!(site = ["A", "A", "B"], Q = [1.0, 5.0, 9.0])?;
 let q_min = 2.0;
 
 let result = R! {
@@ -32,6 +32,7 @@ let result = R! {
 `Q`、`site` 等普通名称表示列；`@q_min` 表示外部 Rust 值，复杂外部表达式写
 `@(config.q_min)`。默认统计保留缺测，需要忽略时写 `na_rm = true`。
 `collect()` 放在管道最后；省略它时返回可继续组合的 `Frame`。
+`tibble!` 按名称建表，仅长度为 1 的列会自动重复，如 `tibble!(site = ["A"], Q = [1.0, 5.0])`。
 管道统一采用 R 常用的行尾 `|>` 排版，后续操作缩进一级；换行和缩进不改变计算含义。
 
 ## CSV 与 Arrow IPC 读写
@@ -90,6 +91,7 @@ let result = R! {
 
 `R!` 和 `dt!` 可直接使用 `DataFrame` 或 `Frame`，原表可反复使用，不必写 `&`、`copy()` 或 `Frame::new()`。
 `slice_ranges!` 和 `semi_join!` 同样可直接传表名。
+[R 原生调用原型](examples/flood-r/)封装了同一套洪水划分逻辑，无需在 R 中写宏或调用命令行。
 需要显式复制时，`copy(&data)` 共享列缓冲区，`deepcopy(&data)?` 则复制缓冲区。
 
 ## 语义与边界

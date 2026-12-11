@@ -15,6 +15,23 @@ fn gap_threshold_and_missing_rows() -> PolarsResult<()> {
 }
 
 #[test]
+fn bounded_offsets_preserve_nulls() -> PolarsResult<()> {
+    let d = data_table!(t = [Some(i64::MIN), Some(10), None, Some(i64::MAX)])?;
+    let pad = 2;
+    let out = R! {
+        d |> mutate(beg = offset(t, @(-pad)), end = offset(t, @pad), min = offset(t, @(i64::MIN))) |>
+            collect()
+    }?;
+    let beg = out.column("beg")?.i64()?.iter();
+    let end = out.column("end")?.i64()?.iter();
+    assert!(beg.eq([Some(i64::MIN), Some(8), None, Some(i64::MAX - 2)]));
+    assert!(end.eq([Some(i64::MIN + 2), Some(12), None, Some(i64::MAX)]));
+    let min = out.column("min")?.i64()?.iter();
+    assert!(min.eq([Some(i64::MIN), Some(i64::MIN + 10), None, Some(-1)]));
+    Ok(())
+}
+
+#[test]
 fn semi_join_preserves_left_order_and_matches_null_once() -> PolarsResult<()> {
     let x = data_table!(k = [Some(3), None, Some(2), Some(3)], id = [1, 2, 3, 4])?.collect()?;
     let y = data_table!(k = [None, Some(3), Some(3)])?.collect()?;

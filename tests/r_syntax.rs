@@ -1,4 +1,4 @@
-use dplyr::{data_table, dt, R};
+use dplyr::{data_table, dt, tibble, R};
 use dplyr::{DataFrame, DataType, PolarsResult};
 
 fn ids(data: &DataFrame) -> Vec<i32> {
@@ -11,6 +11,29 @@ fn numbers(data: &DataFrame, name: &str) -> Vec<Option<f64>> {
 
 fn sites(data: &DataFrame) -> Vec<Option<&str>> {
     data.column("site").unwrap().str().unwrap().iter().collect()
+}
+
+#[test]
+fn tibble_recycles_only_length_one() -> PolarsResult<()> {
+    let d = tibble!(id = [1, 2], site = ["A"])?.collect()?;
+    assert_eq!(ids(&d), [1, 2]);
+    assert_eq!(sites(&d), [Some("A"), Some("A")]);
+    assert!(tibble!(id = [1, 2], site = ["A", "B", "C"]).is_err());
+    assert!(tibble!(id = [1], id = [2]).is_err());
+    let empty = tibble!(id = Vec::<i32>::new(), site = ["A"])?.collect()?;
+    assert_eq!(empty.shape(), (0, 2));
+    Ok(())
+}
+
+#[test]
+fn parallel_extrema_compare_rows_and_keep_missing_values() -> PolarsResult<()> {
+    let d = tibble!(a = [Some(2.0), None, Some(f64::NAN)], b = [Some(1.0), Some(2.0), None])?;
+    let out = R! { d |> mutate(lo = pmin(a, b), hi = pmax(a, 1.0)) |> collect() }?;
+    assert_eq!(numbers(&out, "lo"), [Some(1.0), None, None]);
+    let hi = numbers(&out, "hi");
+    assert_eq!(hi[..2], [Some(2.0), None]);
+    assert!(hi[2].is_some_and(f64::is_nan));
+    Ok(())
 }
 
 #[test]
@@ -190,6 +213,28 @@ fn mutate_is_sequential_and_assign_reads_the_original_columns() -> PolarsResult<
     let grouped = data_table!(g = ["a", "b", "b"])?;
     let frozen = R! {grouped |> group_by(g) |> mutate(g = "x", size = n())}.collect()?;
     assert_eq!(numbers(&frozen, "size"), [Some(1.0), Some(2.0), Some(2.0)]);
+    Ok(())
+}
+
+#[test]
+fn format_event_labels_in_mutate() -> PolarsResult<()> {
+    let d = data_table!(
+        time = [Some(-1i64), Some(0), Some(86400), None, Some(0)],
+        days = [Some(1.25), Some(-0.0), Some(f64::INFINITY), None, Some(f64::NAN)]
+    )?;
+    let data = R! {
+        d |> mutate(group_name = format(as_datetime(time), "%Y.%m.%d"),
+                    label_days = sprintf("%.1f days", days)) |> collect()
+    }?;
+    let strings = |name| -> PolarsResult<Vec<_>> { Ok(data.column(name)?.str()?.iter().collect()) };
+    assert_eq!(
+        strings("group_name")?,
+        [Some("1969.12.31"), Some("1970.01.01"), Some("1970.01.02"), None, Some("1970.01.01")]
+    );
+    assert_eq!(
+        strings("label_days")?,
+        [Some("1.2 days"), Some("-0.0 days"), Some("Inf days"), Some("NA days"), Some("NaN days")]
+    );
     Ok(())
 }
 

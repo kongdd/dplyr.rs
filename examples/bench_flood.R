@@ -9,6 +9,7 @@ suppressPackageStartupMessages({
   library(magrittr)
 })
 source("flood_divide.R")
+source("examples/flood/fixtures.R")
 args <- commandArgs(TRUE)
 n <- if (length(args) >= 1) as.integer(args[1]) else 87600L
 runs <- if (length(args) >= 2) as.integer(args[2]) else 5L
@@ -26,16 +27,6 @@ rust <- function(reps, extend = 3) {
   out <- system2("cargo", cmd, stdout = TRUE)
   stopifnot(is.null(attr(out, "status")))
   as.numeric(out)
-}
-
-fixture <- function(n) {
-  i <- seq_len(n) - 1L
-  h <- i %% 336L
-  # 两段洪峰扩展后二次并组；中间低流量只进明细、不进汇总。
-  Q <- fcase(h %in% c(24:28, 78:82, 210:218), 120 + h / 8,
-             h == 140, 100, h == 160, 15, h %% 17 == 0, NA_real_, default = 1)
-  P <- fcase(h %% 13 == 0, NA_real_, h < 160 | (i %/% 336L) %% 2 == 1, 0.5, default = 0)
-  data.table(time = 946684800 + i * 3600, Q_obs = Q, P, site = "test", sample_id = i)
 }
 
 verify <- function(d, extend = 3) {
@@ -66,13 +57,11 @@ verify <- function(d, extend = 3) {
 }
 
 # 不规则观测、缺 P 列；再校验含缺测、剔除少雨事件的完整计时样本。
-invisible(verify(fixture(672L)[sample_id %% 7L != 0, !"P"]))
-# 时间差恰为 48 小时、重复时间戳、P 总量恰为 1，以及扩展窗口重叠。
-edge <- data.table(time = c(0, 48, 48, 51, 120, 200, 300) * 3600,
-                   Q_obs = c(120, 16, NA, 1, 100, 150, 125), P = c(2, 0, NA, 0, 2, 1, 2))
+invisible(verify(flood_fixture(672L)[sample_id %% 7L != 0, !"P"]))
+edge <- flood_edge_fixture()
 invisible(verify(edge))
 invisible(verify(edge, extend = 80))
-d <- verify(fixture(n))
+d <- verify(flood_fixture(n))
 run_r <- function() invisible(capture.output(invisible(suppressMessages(flood_divide(d, "test")))))
 r_sec <- replicate(runs, system.time(run_r())[["elapsed"]])
 rs_sec <- rust(runs)

@@ -83,6 +83,7 @@ let result = R! { d |> filter(Q > @q_min) |> collect() }?;
 
 | R 写法 | `R!` 内写法 | 已处理的语义 |
 |---|---|---|
+| `tibble(Q = values)` | 宏外 `tibble!(Q = values)` | 按名称建表，仅长度为 1 的列自动重复；重复列名报错 |
 | `data.table(Q=values)` | 宏外 `data_table!(Q = values)` | 列名、混合类型、等长列 |
 | `filter(Q > 2)` / `DT[Q > 2]` | `filter(Q > 2)` | 仅保留 TRUE，逻辑 NA 丢弃 |
 | `select(P, Q)` | `select(P, Q)` | 重排、检查列名、保留必要分组键 |
@@ -117,6 +118,8 @@ let result = R! { d |> filter(Q > @q_min) |> collect() }?;
 | `is.na(Q)`, `is.nan(Q)` | `is_na(Q)`、`is_nan(Q)` |
 | `sum(Q,na.rm=TRUE)` | `sum(Q, na_rm = true)` |
 | `mean(Q)` | `mean(Q)`；默认不删除缺测，sum/min/max 同理 |
+| `pmin(x, y)`, `pmax(x, y)` | 逐元素取最小值、最大值；支持等长列和标量，保留缺测 |
+| 本库扩展 | `offset(x, @delta)` 平移 Int64 列；超出范围时取边界，保留缺测 |
 | `n()` / `.N` | `n()` |
 | `lag(Q,n=1)` / `shift(Q)` | `lag(Q)` 或 `lag(Q, n = 1)` |
 | `lead(Q,n=1)` | `lead(Q)` 或 `lead(Q, n = 1)` |
@@ -124,6 +127,8 @@ let result = R! { d |> filter(Q > @q_min) |> collect() }?;
 | `diff(Q)` | `diff(Q)`，长度会缩短 |
 | `cumsum(Q)` | `cumsum(Q)` |
 | `paste(id,collapse=":")` | `paste(id, collapse = ":")`，字符串/整数用途已验证 |
+| `sprintf("%.1f days", days)` | 同名；支持单个 `%f` 或 `%.Nf`（`N` 为 0–99） |
+| `format(as_datetime(time), "%Y.%m.%d")` | 同名；`as_datetime()` 按 Unix 秒转为 UTC 日期时间（毫秒精度） |
 
 `None` 保存 R 的 `NA`，`Some(f64::NAN)` 保存 `NaN`。
 `is_na` 同时识别二者，`is_nan` 只识别后者。它们参与比较时均产生逻辑 NA。

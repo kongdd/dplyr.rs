@@ -139,12 +139,25 @@ impl Context<'_> {
             super::end(input)?;
             return Ok(quote!(#root::col(#name)));
         }
-        if name == "gap_id" {
+        if name == "sprintf" {
+            let pattern = scalar(input)?;
+            input.parse::<Token![,]>()?;
+            let x = self.expr(input, 0)?;
+            super::comma(input)?;
+            super::end(input)?;
+            return Ok(quote!(#root::sprintf(#pattern, #x)));
+        }
+        if matches!(name.as_str(), "gap_id" | "pmin" | "pmax" | "offset" | "format") {
             let x = self.expr(input, 0)?;
             input.parse::<Token![,]>()?;
-            let gap = self.expr(input, 0)?;
+            let y = if matches!(name.as_str(), "offset" | "format") {
+                scalar(input)?
+            } else {
+                self.expr(input, 0)?
+            };
+            super::comma(input)?;
             super::end(input)?;
-            return Ok(quote!(#root::gap_id(#x, #gap)));
+            return Ok(quote!(#root::#function(#x, #y)));
         }
         let allowed: &[&str] = match name.as_str() {
             "sum" | "mean" | "min" | "max" => &["na_rm"],
@@ -152,7 +165,7 @@ impl Context<'_> {
             "lead" => &["n"],
             "diff" => &["lag"],
             "paste" => &["collapse"],
-            "is_na" | "is_nan" | "cumsum" | "first" | "last" => &[],
+            "is_na" | "is_nan" | "cumsum" | "first" | "last" | "as_datetime" => &[],
             _ => return Err(syn::Error::new(function.span(), "unsupported R expression function")),
         };
         let value = self.expr(input, 0)?;

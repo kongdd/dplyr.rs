@@ -1,0 +1,4 @@
+/*.o
+/*.so
+/rust/target/
+/rust/Cargo.lock
