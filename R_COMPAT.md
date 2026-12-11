@@ -87,6 +87,8 @@ let result = R! { d |> filter(Q > @q_min) |> collect() }?;
 | `tibble(Q = values)` | 宏外 `tibble!(Q = values)` | 按名称建表，仅长度为 1 的列自动重复；重复列名报错 |
 | `data.table(Q=values)` | 宏外 `data_table!(Q = values)` | 列名、混合类型、等长列 |
 | `filter(Q > 2)` / `DT[Q > 2]` | `filter(Q > 2)` | 仅保留 TRUE，逻辑 NA 丢弃 |
+| `slice_min(Q, n=2)` / `slice_max(Q, n=2)` | 同名；排序键为单列 | 每组返回极值行，默认保留边界并列；`with_ties = false` 时同值取原表靠前的行 |
+| `distinct(site, .keep_all=TRUE)` | `distinct(site, keep_all = true)` | 按分组键与所选列的组合保留首次出现的行；不指定列则按整行去重 |
 | `select(P, Q)` | `select(P, Q)` | 重排、检查列名、保留必要分组键 |
 | `select(any_of(c("P","Q")))` | `select_any(P, Q)` | 忽略不存在的名称 |
 | `mutate(Q2=Q*2)` | `mutate(Q2 = Q * 2)` | 新增列、顺序求值、修改列保留位置 |
@@ -133,6 +135,7 @@ Polars 0.55.2 的 `dtype-categorical` 也不会自动启用小型 `Enum` 使用�
 | `pmin(x, y)`, `pmax(x, y)` | 逐元素取最小值、最大值；支持等长列和标量，保留缺测 |
 | 本库扩展 | `offset(x, @delta)` 平移 Int64 列；超出范围时取边界，保留缺测 |
 | `n()` / `.N` | `n()` |
+| `n_distinct(x, y, na.rm=TRUE)` | `n_distinct(x, y, na_rm = true)` | 统计不同组合；移除缺测时，任一输入缺测即排除该行 |
 | `lag(Q,n=1)` / `shift(Q)` | `lag(Q)` 或 `lag(Q, n = 1)` |
 | `lead(Q,n=1)` | `lead(Q)` 或 `lead(Q, n = 1)` |
 | `lag(Q,n=2,default=0)` | `lag(Q, n = 2, default = 0)` |

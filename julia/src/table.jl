@@ -21,15 +21,16 @@ function regroup(df, keys, drop)
     groupby(df, keys; sort=true)
 end
 
+regroup_like(df, table) = regroup(df, group_keys(table), drop_policy(table))
+
 function group_table(table, df, columns; add::Bool=false, drop::Bool=drop_policy(table))
     keys = add ? union(group_keys(table), columns) : columns
     regroup(df, keys, drop)
 end
 
 function counted_table(table, df, added; drop=drop_policy(table), options...)
-    keys = group_keys(table)
-    out = count_rows(df, keys, added; drop, options...)
-    regroup(out, keys, drop_policy(table))
+    out = count_rows(df, group_keys(table), added; drop, options...)
+    regroup_like(out, table)
 end
 
 function table_summary(table, plan)
@@ -47,24 +48,27 @@ function table_query(input, calls)
     body = Expr(:block)
     for call in calls
         Meta.isexpr(call, :call) || throw(ArgumentError("expected a table verb: $call"))
-        verb, args = first(call.args), ordered_args(call.args[2:end])
+        verb, args = first(call.args), ordered_args(call)
         step = if verb in (:group_by, :count)
             group_expr(table, verb, args)
         elseif verb === :ungroup && isempty(args)
             :(plain_table($table))
         elseif verb in (:select, :rename)
             select_expr(table, verb, args)
+        elseif verb in (:arrange, :slice_min, :slice_max)
+            order_expr(table, verb, args)
+        elseif verb === :distinct
+            distinct_expr(table, args)
         elseif verb === :filter
-            k, col, value = filter_parts(call)
-            filtered = :(_before_mutate(plain_table($table), $(getfield(Base, comparisons[k])), $(QuoteNode(col)), $value))
-            :(regroup($filtered, group_keys($table), drop_policy($table)))
-        elseif verb in (:mutate, :summarise) && any(a -> is_call(a, :across), args)
+            filtered = filter_expr(:(plain_table($table)), call)
+            :(regroup_like($filtered, $table))
+        elseif needs_table_transform(verb, args)
             result = across_expr(:(plain_table($table)), :(group_keys($table)), verb, args)
-            verb === :mutate ? :(regroup($result, group_keys($table), drop_policy($table))) : result
+            verb === :mutate ? :(regroup_like($result, $table)) : result
         elseif verb === :mutate && !isempty(args)
             mutations = map(mutation, args)
-            :(regroup(mutate_columns!(DataFrame(plain_table($table)), group_keys($table), [$(mutations...)]),
-                      group_keys($table), drop_policy($table)))
+            result = :(mutate_columns!(DataFrame(plain_table($table)), group_keys($table), [$(mutations...)]))
+            :(regroup_like($result, $table))
         elseif verb === :summarise
             :(table_summary($table, $(QuoteNode(plan(call)))))
         else

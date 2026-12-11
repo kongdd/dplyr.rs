@@ -45,6 +45,16 @@ end
 - `group_by(a, b)` 建立或替换分组，`add=true` 追加，`ungroup()` 解除。`across` 用于 `mutate` 或 `summarise`，接受一个列名、`c(x, y)`、`everything()` 或 `where(is_numeric)`，每次对每个所选列调用一个函数。自动选列排除分组键。
 - `count()` 统计总行数，`count(a, b)` 临时增加计数键，再恢复输入的分组；计算键（如 `count(odd = isodd.(x))`）在未分组的输入上求值。`wt` 指定权重列，求和时跳过 `missing` 和 `NaN`；`sort=true` 按结果降序。默认输出列名为 `n`，与分组键冲突则依次用 `nn`、`nnn`。`drop=false`（R 的 `.drop = FALSE`）保留分类列的未观测水平；也可从前面的 `group_by(...; drop=false)` 继承。
 
+### 取极值行与去重
+
+```julia
+@dplyr obs |> group_by(site) |> slice_max(Q; n=1, with_ties=false)
+@dplyr obs |> arrange(site, desc(Q)) |> distinct(site; keep_all=true)
+@dplyr obs |> group_by(site) |> summarise(n_flow=n_distinct(Q; na_rm=true))
+```
+
+`slice_min/max` 默认保留边界并列，可用 `na_rm=true` 排除缺测。`arrange` 对整表排序，即使输入已分组。`distinct` 保留每个组合首次出现的行；`n_distinct` 只返回组合数。两者均将正负零视为相等，区分 `missing` 和 `NaN`。切片和含 `n_distinct` 的汇总也将分组键中的正负零视为同组；返回的 `GroupedDataFrame` 自身仍按 DataFrames 规则区分正负零。
+
 **内存边界：**`mutate` 复制输入表；Rust 汇总只读取表达式引用的列。连续 `Vector{Int64}`、`Vector{Float64}` 原地借用；非连续视图和可缺测数值列才整理成连续缓冲，可缺测列另用每行 1 位的有效性掩码。`String` 只支持分组：每行存整数编码，不复制字符串内容。结果列由 Julia 持有，组装 `DataFrame` 时不再次复制。执行期间不可并发修改输入；筛选和分组自身仍需要工作内存。
 
 同一张表反复按**字符串列**分组时，可提前编码一次：

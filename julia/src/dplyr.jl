@@ -27,6 +27,8 @@ include("table.jl")
 include("select.jl")
 include("across.jl")
 include("count.jl")
+include("order.jl")
+include("distinct.jl")
 
 const runptr = Ref{Ptr{Cvoid}}(C_NULL)
 const freeptr = Ref{Ptr{Cvoid}}(C_NULL)

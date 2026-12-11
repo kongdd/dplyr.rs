@@ -95,6 +95,24 @@ fn schema(plan: &mut LazyFrame, hidden: &str) -> PolarsResult<Schema> {
         .collect())
 }
 
+fn keyby_sort_keys(s: &Schema, groups: &[String]) -> PolarsResult<Vec<pl::Expr>> {
+    let mut keys = Vec::new();
+    for name in groups {
+        let e = pl::col(name);
+        if s.try_get(name)?.is_float() {
+            keys.push(
+                pl::when(e.clone().is_null())
+                    .then(pl::lit(0))
+                    .when(e.clone().is_nan())
+                    .then(pl::lit(1))
+                    .otherwise(pl::lit(2)),
+            );
+        }
+        keys.push(e);
+    }
+    Ok(keys)
+}
+
 impl From<DataFrame> for Frame {
     fn from(data: DataFrame) -> Self {
         Self::new(data)
@@ -162,6 +180,12 @@ impl Frame {
             }
             Ok(plan.filter(expr))
         })
+    }
+
+    /// 按分组键与指定列去重，保留首次出现的行；未指定列时按整行去重。
+    pub fn distinct(self, keys: &[&str], keep_all: bool) -> Self {
+        let groups = self.groups.clone();
+        self.edit(|plan, marker| crate::distinct::distinct(plan, marker, &groups, keys, keep_all))
     }
 
     pub fn select<I, S>(self, columns: I) -> Self
@@ -531,22 +555,8 @@ impl Frame {
                 );
             } else if order == GroupOrder::KeyBy && !groups.is_empty() {
                 let s = schema(&mut plan, marker)?;
-                let mut keys = Vec::new();
-                for name in groups {
-                    let e = pl::col(&name);
-                    if s.try_get(&name)?.is_float() {
-                        keys.push(
-                            pl::when(e.clone().is_null())
-                                .then(pl::lit(0))
-                                .when(e.clone().is_nan())
-                                .then(pl::lit(1))
-                                .otherwise(pl::lit(2)),
-                        );
-                    }
-                    keys.push(e);
-                }
                 plan = plan.sort_by_exprs(
-                    keys,
+                    keyby_sort_keys(&s, &groups)?,
                     SortMultipleOptions::default().with_nulls_last(false).with_maintain_order(true),
                 );
             }
@@ -573,6 +583,91 @@ impl Frame {
                     .with_nulls_last(true)
                     .with_maintain_order(true),
             ))
+        })
+    }
+
+    /// 各组按指定列升序取行；负 n 从组大小扣减，缺测值排在末尾。
+    pub fn slice_min(self, order_by: &str, n: i64, with_ties: bool, na_rm: bool) -> Self {
+        self.slice_extrema(asc(order_by), n, with_ties, na_rm)
+    }
+
+    /// 各组按指定列降序取行；负 n 从组大小扣减，缺测值排在末尾。
+    pub fn slice_max(self, order_by: &str, n: i64, with_ties: bool, na_rm: bool) -> Self {
+        self.slice_extrema(desc(order_by), n, with_ties, na_rm)
+    }
+
+    fn slice_extrema(self, sort: Sort, n: i64, with_ties: bool, na_rm: bool) -> Self {
+        let groups = self.groups.clone();
+        let order = self.order;
+        self.edit(|mut plan, marker| {
+            let s = schema(&mut plan, marker)?;
+            let value = sort.expr.resolve(&s)?;
+            if n == 0 {
+                return Ok(plan.limit(0));
+            }
+            let missing = is_na(sort.expr).resolve(&s)?;
+            let fresh = |suffix| {
+                let mut name = format!("{marker}{suffix}");
+                while s.contains(&name) {
+                    name.push('_');
+                }
+                name
+            };
+            let key_name = fresh("_slice_key");
+            let pos_name = fresh("_slice_pos");
+            let key = pl::col(&key_name);
+            let pos = pl::col(&pos_name);
+            let mut group_keys: Vec<_> = groups.iter().map(pl::col).collect();
+            let over_groups = |e: pl::Expr| {
+                if group_keys.is_empty() {
+                    Ok(e)
+                } else {
+                    e.over(&group_keys)
+                }
+            };
+
+            let mut keys = match order {
+                GroupOrder::By if !groups.is_empty() => {
+                    plan = plan.with_row_index(&pos_name, None);
+                    vec![over_groups(pos.clone().first())?]
+                }
+                GroupOrder::KeyBy => keyby_sort_keys(&s, &groups)?,
+                _ => group_keys.clone(),
+            };
+            let mut descending = vec![false; keys.len()];
+            let mut nulls_last = vec![order != GroupOrder::KeyBy; keys.len()];
+            keys.push(key.clone());
+            descending.push(sort.descending);
+            nulls_last.push(true);
+            plan = plan
+                .with_column(
+                    pl::when(missing).then(pl::lit(pl::NULL)).otherwise(value).alias(&key_name),
+                )
+                .sort_by_exprs(
+                    keys,
+                    SortMultipleOptions::default()
+                        .with_order_descending_multi(descending)
+                        .with_nulls_last_multi(nulls_last)
+                        .with_maintain_order(true),
+                )
+                .with_column(over_groups(pl::col(marker).cum_count(false))?.alias(&pos_name));
+
+            // 负 n 按过滤缺测之前的组大小计算。
+            let mut size = pl::lit(n);
+            if n < 0 {
+                size = over_groups(pl::len())?.cast(DataType::Int64) + size;
+            }
+            let mut rank = pos;
+            if with_ties {
+                group_keys.push(key.clone());
+                rank = rank.min().over(group_keys)?;
+            }
+            if na_rm {
+                rank = pl::when(key.is_not_null()).then(rank).otherwise(pl::lit(pl::NULL));
+            }
+            Ok(plan
+                .filter(rank.cast(DataType::Int64).lt_eq(size))
+                .drop(pl::cols([key_name, pos_name])))
         })
     }
 

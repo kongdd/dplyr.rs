@@ -133,6 +133,9 @@ impl Context<'_> {
             super::end(input)?;
             return Ok(quote!(#root::n()));
         }
+        if name == "n_distinct" {
+            return self.n_distinct(input);
+        }
         if name == "col" {
             let name: syn::LitStr = input.parse()?;
             super::comma(input)?;
@@ -212,6 +215,33 @@ impl Context<'_> {
             }
             _ => quote!(#root::#function(#value)),
         })
+    }
+
+    fn n_distinct(&self, input: ParseStream) -> Result<Tokens> {
+        let mut values = Vec::new();
+        let mut na_rm = None;
+        while !input.is_empty() {
+            if input.peek(Ident) && input.peek2(Token![=]) && !input.peek2(Token![==]) {
+                let option: Ident = input.parse()?;
+                if option != "na_rm" || na_rm.is_some() {
+                    return Err(syn::Error::new(
+                        option.span(),
+                        "unknown or repeated n_distinct option",
+                    ));
+                }
+                input.parse::<Token![=]>()?;
+                na_rm = Some(scalar(input)?);
+            } else {
+                values.push(self.expr(input, 0)?);
+            }
+            super::comma(input)?;
+        }
+        if values.is_empty() {
+            return Err(input.error("n_distinct requires at least one expression"));
+        }
+        let root = self.root;
+        let na_rm = na_rm.unwrap_or_else(|| quote!(false));
+        Ok(quote!(#root::n_distinct([#(#values),*], #na_rm)))
     }
 }
 
@@ -323,6 +353,10 @@ mod tests {
             "sqrt(Q)",
             "Q.foo()",
             "max(Q, na_rm=true, na_rm=false)",
+            "n_distinct()",
+            "n_distinct(na_rm=true)",
+            "n_distinct(Q, unknown=1)",
+            "n_distinct(Q, na_rm=true, na_rm=false)",
             "lag(Q, unknown=1)",
             "max(Q, na_rm=flag)",
             "lag(Q, n=offset)",
@@ -344,6 +378,7 @@ mod tests {
         for valid in [
             "max(Q, na_rm=@flag)",
             "max(Q, na_rm=TRUE)",
+            "n_distinct(Q == P, na_rm=@flag, P * 2,)",
             "lag(Q, n=@(cfg.n + 1))",
             "lag(Q, -1)",
             "lag(Q, +1)",

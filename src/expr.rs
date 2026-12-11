@@ -243,6 +243,22 @@ pub fn max(x: RExpr, na_rm: bool) -> RExpr {
     summarise(x, na_rm, Summary::Max)
 }
 
+/// 统计不同值或不同元组的数量；`na_rm` 排除任一分量含 NA/NaN 的元组。
+pub fn n_distinct(values: impl IntoIterator<Item = RExpr>, na_rm: bool) -> RExpr {
+    let values: Vec<_> = values.into_iter().collect();
+    let columns = values.iter().flat_map(|x| x.columns.iter().cloned()).collect();
+    RExpr::new(true, columns, move |s| {
+        polars_ensure!(!values.is_empty(), InvalidOperation: "n_distinct requires at least one expression");
+        let exprs = values.iter().map(|x| x.resolve(s)).collect::<PolarsResult<Vec<_>>>()?;
+        Ok(apply_multiple(
+            move |columns| crate::distinct::n_distinct_columns(columns, na_rm),
+            exprs,
+            |_, fields| Ok(Field::new(fields[0].name().clone(), DataType::IDX_DTYPE)),
+            true,
+        ))
+    })
+}
+
 pub fn paste(x: RExpr, collapse: &str) -> RExpr {
     let collapse = collapse.to_owned();
     let mut result = x.map(move |x, _| {

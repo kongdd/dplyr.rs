@@ -48,28 +48,11 @@ function across_mutations(df, keys, a::AcrossColumns)
     [Mutation(out, [col], a.f, false) for (col, out) in zip(selection, outputs)]
 end
 
-function across_mutate(df, keys, operations)
-    out = DataFrame(df)
-    groups = isempty(keys) ? out : groupby(out, keys; sort=false)
-    # As in ordinary mutate, replacing a key must not change membership within this verb.
-    id = nothing
-    if any(m -> m isa Mutation && m.name in keys, operations)
-        id = gensym(:group)
-        out[!, id] = groupindices(groups)
-        groups = groupby(out, id; sort=false)
-        keys = [keys; id]
-    end
-    for op in operations
-        if op isa Mutation
-            transform_column!(groups, op)
-        else
-            mutations = across_mutations(out, keys, op)
-            isempty(mutations) && continue
-            # One transform reads the pre-across table even when outputs shadow inputs.
-            transform!(groups, [m.inputs => m => m.name for m in mutations]; threads=false)
-        end
-    end
-    isnothing(id) ? out : select!(out, Not(id))
+function transform_across!(out, groups, keys, op::AcrossColumns)
+    mutations = across_mutations(out, keys, op)
+    isempty(mutations) && return
+    # One transform reads the pre-across table even when outputs shadow inputs.
+    transform!(groups, [m.inputs => m => m.name for m in mutations]; threads=false)
 end
 
 struct AcrossReduction <: Function
@@ -125,14 +108,23 @@ function across_summarise(df, keys, operations)
         for m in mutations
             cols = [df[!, c] for c in m.inputs]
             m.f isa AcrossReduction && m(only(cols))
-            T = isnothing(m.f) ? UInt32 : m.f isa AcrossReduction ? Float64 : Any
+            T = isnothing(m.f) ? UInt32 : m.f isa AcrossReduction ? Float64 :
+                m.f isa DistinctCount ? Int : Any
             out[!, m.name] = T[]
         end
         return out
     end
-    groups = isempty(keys) ? df : groupby(df, keys; sort=true)
+    table, by = !isempty(keys) && any(m -> m.f isa DistinctCount, mutations) ?
+        comparison_keys(df, keys) : (df, keys)
+    groups = isempty(by) ? df : groupby(table, by; sort=true)
     specs = [isnothing(m.f) ? nrow => m.name : m.inputs => AcrossScalar(m) => m.name for m in mutations]
-    out = combine(groups, specs; threads=false)
+    out = if by === keys
+        combine(groups, specs; threads=false)
+    else
+        rows = [first(group_rows(g)) for g in groups]
+        values = combine(groups, specs; keepkeys=false, threads=false)
+        hcat(df[rows, keys], values; copycols=false)
+    end
     for m in mutations
         isnothing(m.f) && (out[!, m.name] = UInt32.(out[!, m.name]))
     end
@@ -156,7 +148,7 @@ function across_function(f, options, verb)
     name = Meta.isexpr(f, :call) ? first(f.args) : f
     if name in reductions && (verb === :summarise || haskey(options, :na_rm) || name !== f)
         if name !== f
-            nested = across_options(ordered_args(f.args[2:end]))
+            nested = across_options(ordered_args(f))
             all(==(:na_rm), keys(nested)) && isdisjoint(keys(options), keys(nested)) ||
                 throw(ArgumentError("expected one na_rm option for $name"))
             merge!(options, nested)
@@ -168,7 +160,7 @@ function across_function(f, options, verb)
 end
 
 function across_call(arg, verb)
-    args = ordered_args(arg.args[2:end])
+    args = ordered_args(arg)
     pos = filter(a -> !Meta.isexpr(a, :kw), args)
     length(pos) == 2 || throw(ArgumentError("expected across(selector, function)"))
     selector, f = pos
@@ -182,11 +174,13 @@ end
 function across_summary_assignment(arg)
     Meta.isexpr(arg, :kw, 2) && first(arg.args) isa Symbol || throw(ArgumentError("expected name = f(column, ...)"))
     name, rhs = arg.args
-    if is_call(rhs, :n) && length(rhs.args) == 1
+    if is_call(rhs, :n_distinct)
+        return distinct_summary_assignment(arg)
+    elseif is_call(rhs, :n) && length(rhs.args) == 1
         return :(Mutation($(QuoteNode(name)), Symbol[], nothing, false))
     elseif Meta.isexpr(rhs, :call) && first(rhs.args) in reductions
         op = first(rhs.args)
-        args = ordered_args(rhs.args[2:end])
+        args = ordered_args(rhs)
         cols = filter(x -> !Meta.isexpr(x, :kw), args)
         length(cols) == 1 && only(cols) isa Symbol || throw(ArgumentError("expected $op(column)"))
         opts = across_options(filter(x -> Meta.isexpr(x, :kw), args))
@@ -200,6 +194,7 @@ end
 function across_expr(df_expr, keys_expr, verb::Symbol, args)
     ordinary = verb === :mutate ? mutation : across_summary_assignment
     operations = [is_call(arg, :across) ? across_call(arg, verb) : ordinary(arg) for arg in args]
-    run = verb === :mutate ? :across_mutate : :across_summarise
-    :($run($df_expr, $keys_expr, ($(operations...),)))
+    ops = Expr(:tuple, operations...)
+    verb === :mutate ? :(mutate_columns!(DataFrame($df_expr), $keys_expr, $ops)) :
+                       :(across_summarise($df_expr, $keys_expr, $ops))
 end

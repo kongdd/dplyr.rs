@@ -6,8 +6,11 @@ is_call(x, f) = Meta.isexpr(x, :call) && first(x.args) === f
 query_calls(block) = Meta.isexpr(block, :block) ? filter(x -> !(x isa LineNumberNode), block.args) : [block]
 
 # Julia moves arguments after `;` ahead of positional arguments in the AST.
-ordered_args(args) = !isempty(args) && Meta.isexpr(first(args), :parameters) ?
-    [args[2:end]; first(args).args] : args
+function ordered_args(call)
+    args = call.args
+    length(args) > 1 && Meta.isexpr(args[2], :parameters) ?
+        [args[3:end]; args[2].args] : args[2:end]
+end
 
 function filter_parts(call)
     cond = only(call.args[2:end])
@@ -16,6 +19,11 @@ function filter_parts(call)
     k = findfirst(==(op), comparisons)
     !isnothing(k) && x isa Symbol && value isa Union{Int64,Float64} || throw(ArgumentError("unsupported filter: $cond"))
     k, x, value
+end
+
+function filter_expr(df, call)
+    k, col, value = filter_parts(call)
+    :(_before_mutate($df, $(getfield(Base, comparisons[k])), $(QuoteNode(col)), $value))
 end
 
 function plan(block)
@@ -104,8 +112,7 @@ function mutate_query(df, calls, last_mutate)
     keys = Symbol[]
     for (i, call) in enumerate(calls[1:last_mutate])
         if is_call(call, :filter)
-            k, col, value = filter_parts(call)
-            df = :(_before_mutate($df, $(getfield(Base, comparisons[k])), $(QuoteNode(col)), $value))
+            df = filter_expr(df, call)
         elseif is_call(call, :group_by)
             cols = call.args[2:end]
             isempty(keys) && !isempty(cols) && all(x -> x isa Symbol, cols) || throw(ArgumentError("expected one group_by(columns...)"))
@@ -122,6 +129,11 @@ function mutate_query(df, calls, last_mutate)
     df
 end
 
+function needs_table_transform(verb, args)
+    (verb in (:mutate, :summarise) && any(a -> is_call(a, :across), args)) ||
+        (verb === :summarise && any(is_distinct_summary, args))
+end
+
 # Keep the fused Rust / UDF plan for a filter → group → mutate → summary pipeline.
 # Verbs that change the schema or expose a grouped table execute one stage at a time.
 function fused_pipeline(calls)
@@ -135,7 +147,7 @@ function fused_pipeline(calls)
         elseif is_call(call, :filter)
             grouped && !mutated && return false
         elseif is_call(call, :mutate) || (i == length(calls) && is_call(call, :summarise))
-            any(a -> is_call(a, :across), call.args) && return false
+            needs_table_transform(first(call.args), ordered_args(call)) && return false
             mutated |= is_call(call, :mutate)
         else
             return false

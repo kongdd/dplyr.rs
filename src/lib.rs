@@ -3,6 +3,7 @@
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 mod copy;
+mod distinct;
 mod expr;
 mod frame;
 mod io;

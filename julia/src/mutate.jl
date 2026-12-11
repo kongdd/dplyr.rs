@@ -9,19 +9,25 @@ end
 (m::Mutation)(xs...) = m.rowwise ? broadcast(m.f, xs...) : m.f(xs...)
 transform_column!(groups, m) = transform!(groups, m.inputs => m => m.name; threads=false)
 
-function mutate_columns!(out, keys, mutations)
+function mutate_columns!(out, keys, operations)
     groups = isempty(keys) ? out : groupby(out, keys; sort=false)
-    if any(m -> m.name in keys, mutations)
+    excluded = keys
+    id = nothing
+    if !isempty(keys) && any(op -> op isa Mutation && op.name in keys, operations)
         # Replacing a key must not change group membership midway through mutate.
         id = gensym(:group)
         out[!, id] = groupindices(groups)
-        frozen = groupby(out, id; sort=false)
-        foreach(m -> transform_column!(frozen, m), mutations)
-        select!(out, Not(id))
-    else
-        foreach(m -> transform_column!(groups, m), mutations)
+        groups = groupby(out, id; sort=false)
+        excluded = [keys; id]  # Hide the temporary key from across selections.
     end
-    out
+    for op in operations
+        if op isa Mutation
+            transform_column!(groups, op)
+        else
+            transform_across!(out, groups, excluded, op)
+        end
+    end
+    isnothing(id) ? out : select!(out, Not(id))
 end
 
 preserves_keys(m, keys) = !(m.name in keys) && isdisjoint(m.inputs, keys)

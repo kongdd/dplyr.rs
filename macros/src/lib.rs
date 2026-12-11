@@ -146,6 +146,30 @@ fn columns(input: ParseStream, cx: &expr::Context) -> Result<Tokens> {
     Ok(quote!([#(#values),*]))
 }
 
+fn distinct_args(input: ParseStream) -> Result<Tokens> {
+    let mut keys = Vec::new();
+    let mut keep_all = None;
+    while !input.is_empty() {
+        let dotted = input.peek(Token![.]);
+        if dotted {
+            input.parse::<Token![.]>()?;
+        }
+        let key = name(input)?;
+        if dotted || input.peek(Token![=]) {
+            if key.value() != "keep_all" || keep_all.is_some() {
+                return Err(syn::Error::new(key.span(), "unknown or repeated distinct option"));
+            }
+            input.parse::<Token![=]>()?;
+            keep_all = Some(expr::scalar(input)?);
+        } else {
+            keys.push(key);
+        }
+        comma(input)?;
+    }
+    let keep_all = keep_all.unwrap_or_else(|| quote!(false));
+    Ok(quote!(&[#(#keys),*], #keep_all))
+}
+
 fn count_args(input: ParseStream, cx: &expr::Context) -> Result<Tokens> {
     let mut keys = Vec::new();
     let (mut wt, mut sort, mut output, mut drop) = (None, None, None, None);
@@ -205,6 +229,37 @@ fn count_args(input: ParseStream, cx: &expr::Context) -> Result<Tokens> {
     Ok(
         quote!([#(#keys),*], #root::CountOptions { wt: #wt, sort: #sort, name: #output, drop: #drop }),
     )
+}
+
+fn slice_extrema_args(input: ParseStream) -> Result<Tokens> {
+    let (mut order_by, mut n, mut with_ties, mut na_rm) = (None, None, None, None);
+    while !input.is_empty() {
+        let key = name(input)?;
+        let (slot, value) = if input.peek(Token![=]) {
+            input.parse::<Token![=]>()?;
+            match key.value().as_str() {
+                "order_by" => {
+                    let column = name(input)?;
+                    (&mut order_by, quote!(#column))
+                }
+                "n" => (&mut n, expr::scalar(input)?),
+                "with_ties" => (&mut with_ties, expr::scalar(input)?),
+                "na_rm" => (&mut na_rm, expr::scalar(input)?),
+                _ => return Err(syn::Error::new(key.span(), "unknown slice option")),
+            }
+        } else {
+            (&mut order_by, quote!(#key))
+        };
+        if slot.replace(value).is_some() {
+            return Err(syn::Error::new(key.span(), "repeated slice argument"));
+        }
+        comma(input)?;
+    }
+    let order_by = order_by.ok_or_else(|| input.error("slice requires an order_by column"))?;
+    let n = n.unwrap_or_else(|| quote!(1));
+    let with_ties = with_ties.unwrap_or_else(|| quote!(true));
+    let na_rm = na_rm.unwrap_or_else(|| quote!(false));
+    Ok(quote!(#order_by, #n, #with_ties, #na_rm))
 }
 
 /// across 作为单个动词参数：选列后复用现有的批量赋值或分组汇总。
@@ -280,6 +335,7 @@ fn pipeline(input: ParseStream, cx: &expr::Context) -> Result<Tokens> {
         let values = match text.as_str() {
             "select" | "select_any" | "drop" | "group_by" | "by" | "keyby" => names(&args)?,
             "mutate" | "assign" | "summarise" | "j" => columns(&args, cx)?,
+            "distinct" => distinct_args(&args)?,
             "filter" => {
                 let mut value = cx.expr(&args, 0)?;
                 while !args.is_empty() {
@@ -303,6 +359,7 @@ fn pipeline(input: ParseStream, cx: &expr::Context) -> Result<Tokens> {
                 }
                 quote!([#(#pairs),*])
             }
+            "slice_min" | "slice_max" => slice_extrema_args(&args)?,
             "arrange" => {
                 let mut values = Vec::new();
                 let root = cx.root;
@@ -400,11 +457,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn validates_distinct_options() {
+        for valid in ["", "keep_all, a,", "a, .keep_all=TRUE", "keep_all=@flag, a"] {
+            assert!(distinct_args.parse_str(valid).is_ok(), "rejected {valid}");
+        }
+        for bad in ["a, keep_all=true, .keep_all=false", "a, .unknown=true", "a, .keep_all"] {
+            assert!(distinct_args.parse_str(bad).is_err(), "accepted {bad}");
+        }
+    }
+
+    #[test]
     fn count_rejects_repeated_and_unknown_options() {
         let cx = expr::Context { root: &quote!(dplyr), across_column: None };
         let parse = |input: ParseStream| count_args(input, &cx);
         assert!(parse.parse_str("g, .drop = TRUE, .drop = FALSE").is_err());
         assert!(parse.parse_str("g, .unknown = FALSE").is_err());
         assert!(parse.parse_str("g, sort = flag").is_err());
+    }
+
+    #[test]
+    fn slice_requires_one_order_column_and_known_unique_options() {
+        let parse = |input: ParseStream| slice_extrema_args(input);
+        for args in ["", "n = 2", "x, y", "x, order_by = y", "x, n = 2, n = 1", "x, prop = 0.5"] {
+            assert!(parse.parse_str(args).is_err(), "{args}");
+        }
     }
 }
