@@ -13,12 +13,12 @@ function ordered_args(call)
 end
 
 function filter_parts(call)
-    cond = only(call.args[2:end])
-    Meta.isexpr(cond, :call, 3) || throw(ArgumentError("expected filter(column > number)"))
+    length(call.args) == 2 || return nothing
+    cond = call.args[2]
+    Meta.isexpr(cond, :call, 3) || return nothing
     op, x, value = cond.args
     k = findfirst(==(op), comparisons)
-    !isnothing(k) && x isa Symbol && value isa Union{Int64,Float64} || throw(ArgumentError("unsupported filter: $cond"))
-    k, x, value
+    !isnothing(k) && x isa Symbol && value isa Union{Int64,Float64} ? (k, x, value) : nothing
 end
 
 function filter_expr(df, call)
@@ -89,10 +89,16 @@ function mutation(arg)
     Meta.isexpr(arg, :kw, 2) && first(arg.args) isa Symbol || throw(ArgumentError("expected name = f(column, ...)"))
     name, rhs = arg.args
     rowwise = Meta.isexpr(rhs, :., 2) && Meta.isexpr(rhs.args[2], :tuple)
-    rowwise || Meta.isexpr(rhs, :call) || throw(ArgumentError("expected f(column, ...) or f.(column, ...)"))
-    inputs = rowwise ? rhs.args[2].args : rhs.args[2:end]
-    !isempty(inputs) && all(x -> x isa Symbol, inputs) || throw(ArgumentError("expected column names in $rhs"))
-    :(Mutation($(QuoteNode(name)), $(QuoteNode(Symbol[inputs...])), $(esc(first(rhs.args))), $rowwise))
+    if rowwise || Meta.isexpr(rhs, :call)
+        f = first(rhs.args)
+        inputs = rowwise ? rhs.args[2].args : rhs.args[2:end]
+        helper = f isa Symbol && (haskey(row_helpers, f) || haskey(column_helpers, f))
+        if !isempty(inputs) && all(x -> x isa Symbol && !(x in (:missing, :nothing, :NaN, :Inf)), inputs) &&
+           !helper && (rowwise || !(f in row_calls || f in comparisons || f in (:in, :∈, :∉)))
+            return :(Mutation($(QuoteNode(name)), $(QuoteNode(Symbol[inputs...])), $(esc(f)), $rowwise))
+        end
+    end
+    expression_mutation(name, rhs)
 end
 
 function mutate_tail(keys, tail)
@@ -145,7 +151,7 @@ function fused_pipeline(calls)
             (grouped || length(call.args) < 2 || !all(x -> x isa Symbol, call.args[2:end])) && return false
             grouped = true
         elseif is_call(call, :filter)
-            grouped && !mutated && return false
+            (isnothing(filter_parts(call)) || grouped && !mutated) && return false
         elseif is_call(call, :mutate) || (i == length(calls) && is_call(call, :summarise))
             needs_table_transform(first(call.args), ordered_args(call)) && return false
             mutated |= is_call(call, :mutate)
@@ -180,13 +186,29 @@ end
 function expand_query(df, block)
     calls = query_calls(block)
     isempty(calls) && throw(ArgumentError("expected a table verb"))
+    if any(c -> is_call(c, :summarize), calls)
+        calls = [is_call(c, :summarize) ? Expr(:call, :summarise, c.args[2:end]...) : c for c in calls]
+        block = Expr(:block, calls...)
+    end
+    if length(calls) == 2 && is_call(first(calls), :group_by) && is_call(last(calls), :summarise)
+        keys, args = first(calls).args[2:end], ordered_args(last(calls))
+        if !isempty(keys) && all(x -> x isa Symbol, keys) && needs_table_transform(:summarise, args)
+            return across_expr(:(plain_table($(esc(df)))), QuoteNode(unique(Symbol[keys...])), :summarise, args)
+        end
+    end
     fused_pipeline(calls) || return table_query(esc(df), calls)
     last_mutate = findlast(c -> is_call(c, :mutate), calls)
     fused(input) = isnothing(last_mutate) ? native_query(input, block) : mutate_query(input, calls, last_mutate)
     first_nonfilter = findfirst(c -> !is_call(c, :filter), calls)
-    is_call(calls[first_nonfilter], :group_by) && return fused(:(plain_table($(esc(df)))))
-    input = gensym(:input)
-    :(let $input = $(esc(df))
-          $input isa GroupedDataFrame ? $(table_query(input, calls)) : $(fused(input))
-      end)
+    try
+        is_call(calls[first_nonfilter], :group_by) && return fused(:(plain_table($(esc(df)))))
+        input = gensym(:input)
+        fast = fused(input)
+        return :(let $input = $(esc(df))
+                     $input isa GroupedDataFrame ? $(table_query(input, calls)) : $fast
+                 end)
+    catch err
+        err isa ArgumentError || rethrow()
+        table_query(esc(df), calls)
+    end
 end

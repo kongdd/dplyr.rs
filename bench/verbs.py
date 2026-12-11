@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare native dplyr verbs (including weighted count) on a shared, seeded fixture."""
+"""Compare dplyr verbs across R and Julia on a shared, seeded fixture."""
 import argparse
 import csv
 import tempfile
@@ -10,7 +10,7 @@ from statistics import median
 
 from run import HERE, JULIA, once, output
 
-CASES = ("across", "count", "select", "rename", "group_by")
+CASES = ("across", "count", "select", "rename", "group_by", "left_join", "bind_rows")
 ENGINES = {
     "R dplyr": ["Rscript", "--vanilla", HERE / "verbs.R"],
     "TidierData.jl": [*JULIA, HERE / "verbs.jl", "tidier"],
@@ -74,8 +74,8 @@ def measure(case, path, args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         description=__doc__,
-        epilog="TidierData timings include sorting across output by site, sorting count output "
-               "by (site, batch), and permuting group_by groups by (site, batch) without moving rows.",
+        epilog="TidierData timings include sorting across and count results by their keys, "
+               "ordering groups by their keys, and sorting left_join output by input row number.",
     )
     parser.add_argument("--case", choices=("all", *CASES), default="all")
     parser.add_argument("--rows", type=int, default=100_000)

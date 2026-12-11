@@ -41,5 +41,6 @@
     @test parent(@dplyr grouped count(drop=true)).n == [1]
     @test (@dplyr factors count(f)).n == [1]  # Do not set policy on the input table.
     @test_throws ArgumentError macroexpand(@__MODULE__, :(@dplyr df count(sort=true, sort=false)))
-    @test_throws ArgumentError macroexpand(@__MODULE__, :(@dplyr df group_by(g, foo=true)))
+    @test_throws ArgumentError macroexpand(@__MODULE__, :(@dplyr df group_by(g, add=true, add=false)))
+    @test parent(@dplyr df group_by(g, flag=true)).flag == fill(true, nrow(df))
 end

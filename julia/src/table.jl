@@ -49,28 +49,51 @@ function table_query(input, calls)
     for call in calls
         Meta.isexpr(call, :call) || throw(ArgumentError("expected a table verb: $call"))
         verb, args = first(call.args), ordered_args(call)
-        step = if verb in (:group_by, :count)
+        step = if verb in (:group_by, :count, :tally)
             group_expr(table, verb, args)
         elseif verb === :ungroup && isempty(args)
             :(plain_table($table))
-        elseif verb in (:select, :rename)
+        elseif verb in (:select, :rename, :rename_with)
             select_expr(table, verb, args)
         elseif verb in (:arrange, :slice_min, :slice_max)
             order_expr(table, verb, args)
         elseif verb === :distinct
             distinct_expr(table, args)
+        elseif haskey(table_joins, verb)
+            join_expr(table, verb, args)
+        elseif verb in (:bind_rows, :bind_cols)
+            bind_expr(table, verb, args)
+        elseif verb in (:slice, :slice_head, :slice_tail, :slice_sample)
+            slice_expr(table, verb, args)
+        elseif verb in (:pivot_longer, :pivot_wider)
+            pivot_expr(table, verb, args)
+        elseif verb in (:drop_missing, :fill_missing, :pull, :relocate, :head)
+            rows_columns_expr(table, verb, args)
+        elseif verb in (:separate, :unite, :separate_rows)
+            text_columns_expr(table, verb, args)
+        elseif verb in (:clean_names, :glimpse, :summary)
+            inspect_expr(table, verb, args)
+        elseif verb in (:nest, :unnest_longer, :unnest_wider)
+            nest_expr(table, verb, args)
         elseif verb === :filter
-            filtered = filter_expr(:(plain_table($table)), call)
-            :(regroup_like($filtered, $table))
+            table_filter_expr(table, call, args)
         elseif needs_table_transform(verb, args)
             result = across_expr(:(plain_table($table)), :(group_keys($table)), verb, args)
             verb === :mutate ? :(regroup_like($result, $table)) : result
+        elseif verb === :transmute && !isempty(args)
+            result = across_expr(:(plain_table($table)), :(group_keys($table)), verb, args)
+            :(regroup_like($result, $table))
         elseif verb === :mutate && !isempty(args)
             mutations = map(mutation, args)
             result = :(mutate_columns!(DataFrame(plain_table($table)), group_keys($table), [$(mutations...)]))
             :(regroup_like($result, $table))
         elseif verb === :summarise
-            :(table_summary($table, $(QuoteNode(plan(call)))))
+            try
+                :(table_summary($table, $(QuoteNode(plan(call)))))
+            catch err
+                err isa ArgumentError || rethrow()
+                across_expr(:(plain_table($table)), :(group_keys($table)), verb, args)
+            end
         else
             throw(ArgumentError("unsupported table verb: $call"))
         end
@@ -81,16 +104,19 @@ end
 
 function group_expr(table, verb, args)
     columns, options, computed = Symbol[], Expr[], Expr[]
-    allowed = verb === :count ? (:wt, :sort, :name, :drop) : (:add, :drop)
+    allowed = verb === :tally ? (:wt, :sort, :name) :
+              verb === :count ? (:wt, :sort, :name, :drop) : (:add, :drop)
     seen = Set{Symbol}()
     for arg in args
         if arg isa Symbol
+            verb === :tally && throw(ArgumentError("tally counts existing groups; use count to add columns"))
             arg in columns || push!(columns, arg)
             continue
         end
         (Meta.isexpr(arg, :kw, 2) || Meta.isexpr(arg, :(=), 2)) || throw(ArgumentError("expected column or option in $verb: $arg"))
         k, v = arg.args
         if !(k in allowed)
+            verb === :tally && throw(ArgumentError("unknown tally option: $k"))
             rhs = v isa Symbol ? :(identity($v)) : v
             push!(computed, mutation(Expr(:kw, k, rhs)))
             k in columns || push!(columns, k)
@@ -108,7 +134,7 @@ function group_expr(table, verb, args)
         end
         push!(options, Expr(:kw, k, value))
     end
-    f = verb === :count ? :counted_table : :group_table
+    f = verb === :group_by ? :group_table : :counted_table
     df = :(plain_table($table))
     # Computed grouping keys are evaluated on the ungrouped input, even after group_by.
     isempty(computed) || (df = :(mutate_columns!(DataFrame($df), Symbol[], [$(computed...)])))

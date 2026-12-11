@@ -4,6 +4,10 @@ using dplyr: count_rows
 @testset "count rows" begin
     df = DataFrame(g=[2, 1, 2, 1], x=["a", "a", "b", "a"], n=1:4)
     @test count_rows(df, Symbol[], Symbol[]) == DataFrame(n=[4])
+    @test (@dplyr df tally()) == DataFrame(n=[4])
+    @test (@dplyr df summarize(rows=n())) == DataFrame(rows=[4])
+    @test (@dplyr df |> group_by(g) |> tally(wt=n, name="total") |> ungroup()) ==
+        DataFrame(g=[1, 2], total=[6, 4])
     @test count_rows(df[Int[], :], Symbol[], Symbol[]) == DataFrame(n=[0])
     @test count_rows(df[Int[], :], [:g], Symbol[]; drop=false) == DataFrame(g=Int[], n=Int[])
 

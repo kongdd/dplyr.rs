@@ -21,6 +21,8 @@ struct Step
 end
 
 include("plan.jl")
+include("expressions.jl")
+include("helpers.jl")
 include("mutate.jl")
 include("grouped_mutate.jl")
 include("table.jl")
@@ -29,6 +31,13 @@ include("across.jl")
 include("count.jl")
 include("order.jl")
 include("distinct.jl")
+include("combine.jl")
+include("slice.jl")
+include("pivot.jl")
+include("rows_columns.jl")
+include("text_columns.jl")
+include("inspect.jl")
+include("nest.jl")
 
 const runptr = Ref{Ptr{Cvoid}}(C_NULL)
 const freeptr = Ref{Ptr{Cvoid}}(C_NULL)
@@ -264,12 +273,15 @@ end
     # Compile the Julia-only table verbs on a tiny frame, never on user data or user functions.
     @dplyr obs select(a, v)
     @dplyr obs rename(value = v)
+    @dplyr obs left_join(DataFrame(a=["k"], label=[1]); by=a)
+    @dplyr obs bind_rows(obs)
     @dplyr obs count(a; wt=v, sort=true)
     @dplyr obs count(a, i; wt=i)
     @dplyr obs begin
         group_by(a)
         summarise(across(where(is_numeric), sum; names="{col}_total"))
     end
+    @dplyr obs |> group_by(a) |> summarise(across(c(i, v), sum; names="{col}_total"))
     macroexpand(@__MODULE__, :(@dplyr df mutate(y = identity(v))))
     @dplyr obs mutate(y = abs.(v))
     @dplyr obs begin

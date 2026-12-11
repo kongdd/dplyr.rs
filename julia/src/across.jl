@@ -1,26 +1,10 @@
 using DataFrames: combine
 
-struct AcrossColumns
-    selector::Union{Symbol,Vector{Symbol}}
+struct AcrossColumns{S}
+    selector::S
     f::Any
     template::Union{Nothing,String}
     fname::String
-end
-
-function across_selector(selector)
-    if is_call(selector, :everything) && length(selector.args) == 1
-        return :everything
-    elseif is_call(selector, :where) && selector.args[2:end] == [:is_numeric]
-        return :numeric
-    end
-    cols = is_call(selector, :c) ? selector.args[2:end] : (selector,)
-    names = Symbol[]
-    for col in cols
-        name = col isa QuoteNode ? col.value : col
-        name isa Symbol || throw(ArgumentError("unsupported across selector: $selector"))
-        name in names || push!(names, name)
-    end
-    names
 end
 
 function across_numeric(x)
@@ -29,13 +13,12 @@ function across_numeric(x)
 end
 
 function across_mutations(df, keys, a::AcrossColumns)
-    selection = a.selector
-    if selection isa Vector{Symbol}
+    selector = a.selector
+    selection = selection_sources(df, selector)
+    if selector isa Union{Symbol,Tuple{Vararg{Symbol}}}
         isdisjoint(keys, selection) || throw(ArgumentError("across cannot select a grouping column"))
-        all(in(propertynames(df)), selection) || throw(ArgumentError("unknown across column in $selection"))
     else
-        selection = [c for c in propertynames(df) if !(c in keys) &&
-                     (selection === :everything || across_numeric(df[!, c]))]
+        filter!(!in(keys), selection)
     end
     outputs = if isnothing(a.template)
         selection
@@ -50,9 +33,9 @@ end
 
 function transform_across!(out, groups, keys, op::AcrossColumns)
     mutations = across_mutations(out, keys, op)
-    isempty(mutations) && return
     # One transform reads the pre-across table even when outputs shadow inputs.
-    transform!(groups, [m.inputs => m => m.name for m in mutations]; threads=false)
+    isempty(mutations) || transform!(groups, [m.inputs => m => m.name for m in mutations]; threads=false)
+    mutations
 end
 
 struct AcrossReduction <: Function
@@ -91,6 +74,33 @@ function (s::AcrossScalar)(xs...)
     value isa Ref ? value : Ref(value)
 end
 
+function native_across(df, keys, mutations, outputs)
+    isempty(keys) && return nothing
+    type_of(col) = Base.nonmissingtype(eltype(df[!, col]))
+    all(k -> type_of(k) in (String, Int64), keys) || return nothing
+    inputs = copy(keys)
+    steps = [Step(12, i - 1, 0, 0) for i in eachindex(keys)]
+    for m in mutations
+        if isnothing(m.f)
+            push!(steps, Step(13, 0, 0, 0))
+        elseif m.f isa AcrossReduction && type_of(only(m.inputs)) in (Int64, Float64)
+            col = only(m.inputs)
+            idx = findfirst(==(col), inputs)
+            if isnothing(idx)
+                push!(inputs, col)
+                idx = length(inputs)
+            end
+            op = findfirst(==(m.f.op), reductions)
+            push!(steps, Step(13 + op, idx - 1, m.f.na_rm, 0))
+        else
+            return nothing
+        end
+    end
+    # Package precompilation exercises the planner without opening the library.
+    runptr[] == C_NULL && return nothing
+    _run(df, inputs, steps, vcat(keys, outputs))
+end
+
 function across_summarise(df, keys, operations)
     mutations = Mutation[]
     for op in operations
@@ -106,18 +116,19 @@ function across_summarise(df, keys, operations)
         # There are no groups: do not probe a caller's UDF on a synthetic row set.
         out = df[:, keys]
         for m in mutations
-            cols = [df[!, c] for c in m.inputs]
-            m.f isa AcrossReduction && m(only(cols))
+            m.f isa AcrossReduction && m(df[!, only(m.inputs)])
             T = isnothing(m.f) ? UInt32 : m.f isa AcrossReduction ? Float64 :
                 m.f isa DistinctCount ? Int : Any
             out[!, m.name] = T[]
         end
         return out
     end
+    native = native_across(df, keys, mutations, outputs)
+    isnothing(native) || return native
     table, by = !isempty(keys) && any(m -> m.f isa DistinctCount, mutations) ?
         comparison_keys(df, keys) : (df, keys)
     groups = isempty(by) ? df : groupby(table, by; sort=true)
-    specs = [isnothing(m.f) ? nrow => m.name : m.inputs => AcrossScalar(m) => m.name for m in mutations]
+    specs = [isnothing(m.f) ? nrow => m.name : mutation_source(m, AcrossScalar(m)) for m in mutations]
     out = if by === keys
         combine(groups, specs; threads=false)
     else
@@ -167,7 +178,7 @@ function across_call(arg, verb)
     options = across_options(filter(a -> Meta.isexpr(a, :kw), args))
     callable = across_function(f, options, verb)
     name = Meta.isexpr(f, :call) ? first(f.args) : f
-    :(AcrossColumns($(QuoteNode(across_selector(selector))), $callable,
+    :(AcrossColumns($(selector_expr(selector)), $callable,
                     $(get(options, :names, nothing)), $(name isa Symbol ? String(name) : "")))
 end
 
@@ -192,9 +203,12 @@ function across_summary_assignment(arg)
 end
 
 function across_expr(df_expr, keys_expr, verb::Symbol, args)
-    ordinary = verb === :mutate ? mutation : across_summary_assignment
+    ordinary = verb === :summarise ? across_summary_assignment : mutation
     operations = [is_call(arg, :across) ? across_call(arg, verb) : ordinary(arg) for arg in args]
     ops = Expr(:tuple, operations...)
-    verb === :mutate ? :(mutate_columns!(DataFrame($df_expr), $keys_expr, $ops)) :
-                       :(across_summarise($df_expr, $keys_expr, $ops))
+    if verb === :summarise
+        return :(across_summarise($df_expr, $keys_expr, $ops))
+    end
+    outputs = verb === :transmute ? :(copy($keys_expr)) : nothing
+    :(mutate_columns!(DataFrame($df_expr), $keys_expr, $ops, $outputs))
 end

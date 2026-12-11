@@ -4,6 +4,16 @@
     @test (@dplyr df select(y, z=x)) == DataFrame(y=df.y, z=df.x)
     @test (@dplyr df select(y; z=x)) == DataFrame(y=df.y, z=df.x)
     @test (@dplyr df select(:y, "x")) == df[:, [:y, :x]]
+    @test (@dplyr df select(x:y)) == df[:, [:x, :y]]
+    @test (@dplyr df select(Between(3, 4))) == df[:, [:x, :y]]
+    @test (@dplyr df select(Cols(starts_with("g"), matches("[xy]")))) == df[:, [:g, :x, :y]]
+    @test (@dplyr df select(!c(g, h))) == df[:, [:x, :y]]
+    @test (@dplyr df select(contains("y"), ends_with("x"))) == df[:, [:y, :x]]
+    cols = [:y, :x]
+    @test (@dplyr df select(!!cols)) == df[:, cols]
+    @test (@dplyr df select(where(col -> col === df.x))) == df[:, [:x]]
+    @test (@dplyr df rename_with(uppercase, r"^[xy]$")) == DataFrame(g=df.g, h=df.h, X=df.x, Y=df.y)
+    @test propertynames(@dplyr df rename_with(uppercase)) == [:G, :H, :X, :Y]
     @test (@dplyr df select(y, everything())) == df[:, [:y, :g, :h, :x]]
     @test (@dplyr df select(z=x, everything())) == DataFrame(z=df.x, g=df.g, h=df.h, y=df.y)
     @test (@dplyr df select(everything(), z=x)) == DataFrame(g=df.g, h=df.h, z=df.x, y=df.y)

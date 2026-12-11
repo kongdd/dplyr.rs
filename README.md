@@ -4,7 +4,14 @@
 `R! { ... }` 在编译时展开为列式计算，底层使用 Polars，并补齐本库明确支持的 R 语义。
 
 如果已有普通 `.R` 脚本，可用 [`dplyr-run`](runner/README.md) 执行受支持的 dplyr 子集，无需安装 R。
-Julia `DataFrame` 可用 [`dplyr.jl`](julia/README.md) 直接调用 Rust；[三方基准](bench/README.md) 分别测首次运行和常驻进程的查询耗时。
+
+## Julia：与 TidierData.jl 对照
+
+`dplyr.jl` 以 R dplyr 为语义基准，保留 Julia 的 `@dplyr` 语法。TidierData 用于功能与性能对照，不是接口兼容目标。
+
+- **已实现**：TidierData v0.17.2 的 44 个表动词均可在 `@dplyr` 中调用，涵盖筛选、分组汇总、连接、宽长转换、嵌套和缺测处理。
+- **待对齐 R dplyr**：`mutate`、`filter`、`summarise` 等动词的单次分组（R 的 `.by`），以及单次 `across` 应用多个函数。参见[逐项清单](julia/README.md#与-tidierdatajl-对照)。
+- **性能**：10 万行、七项同语义查询，dplyr.jl 对 TidierData 首次执行 **7/7** 更快，稳定执行 **5/7** 更快；分组 `across` 和 `rename` 稳定执行仍落后。[三方绝对耗时与复现命令](bench/README.md#七项表操作10-万行三方对照)。
 
 ## 使用
 

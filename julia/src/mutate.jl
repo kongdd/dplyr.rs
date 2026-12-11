@@ -1,3 +1,5 @@
+using DataFrames: AsTable
+
 # A concrete callable keeps DataFrames from compiling its transform for each new UDF.
 struct Mutation <: Function
     name::Symbol
@@ -7,9 +9,19 @@ struct Mutation <: Function
 end
 
 (m::Mutation)(xs...) = m.rowwise ? broadcast(m.f, xs...) : m.f(xs...)
-transform_column!(groups, m) = transform!(groups, m.inputs => m => m.name; threads=false)
+struct ContextColumn{F} <: Function
+    f::F
+end
 
-function mutate_columns!(out, keys, operations)
+(c::ContextColumn)(cols) = c.f(isempty(cols) ? Base.OneTo(0) : first(cols))
+
+function mutation_source(m, f)
+    row_context in m.inputs ? AsTable(:) => ContextColumn(f) => m.name : m.inputs => f => m.name
+end
+
+transform_column!(groups, m) = transform!(groups, mutation_source(m, m); threads=false)
+
+function mutate_columns!(out, keys, operations, outputs=nothing)
     groups = isempty(keys) ? out : groupby(out, keys; sort=false)
     excluded = keys
     id = nothing
@@ -23,14 +35,20 @@ function mutate_columns!(out, keys, operations)
     for op in operations
         if op isa Mutation
             transform_column!(groups, op)
+            isnothing(outputs) || op.name in outputs || push!(outputs, op.name)
         else
-            transform_across!(out, groups, excluded, op)
+            mutations = transform_across!(out, groups, excluded, op)
+            isnothing(outputs) || union!(outputs, (m.name for m in mutations))
         end
+    end
+    if !isnothing(outputs)
+        isempty(outputs) && nrow(out) > 0 && throw(ArgumentError("DataFrames cannot retain rows without columns"))
+        return select!(out, outputs)
     end
     isnothing(id) ? out : select!(out, Not(id))
 end
 
-preserves_keys(m, keys) = !(m.name in keys) && isdisjoint(m.inputs, keys)
+preserves_keys(m, keys) = !(m.name in keys) && row_context ∉ m.inputs && isdisjoint(m.inputs, keys)
 
 function _mutate!(out, keys, mutations, summary)
     if !isnothing(summary) && !isnothing(summary.compact) &&

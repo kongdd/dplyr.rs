@@ -50,6 +50,8 @@ queries = if engine == "dplyr"
         select = "@dplyr d select(y, site, x)",
         rename = "@dplyr d rename(station=site, score=y)",
         group_by = "@dplyr d group_by(site, batch)",
+        left_join = "@dplyr d left_join(sites, by=site)",
+        bind_rows = "@dplyr d bind_rows(extra)",
     )
 else
     # TidierData groups in encounter order. Match R's key order in the timed queries.
@@ -62,6 +64,8 @@ else
         group_by = """let g = @group_by(d, site, batch)
             g[sortperm(Tuple.(keys(g)))]
         end""",
+        left_join = "sort!(@left_join(d, sites, site), :row_id)",
+        bind_rows = "@bind_rows(d, extra)",
     )
 end
 
@@ -76,6 +80,12 @@ function warm(f, d, reps)
 end
 
 d = read_fixture(path)
+if workload == "left_join"
+    d.row_id = 1:nrow(d)
+    sites = DataFrame(site=["s" * lpad(i, 2, '0') for i in 0:36], region=mod.(0:36, 5))
+elseif workload == "bind_rows"
+    extra = d[1:min(1000, nrow(d)), :]
+end
 code = queries[Symbol(workload)]
 if mode == "warm"
     @eval query(d) = $(Meta.parse(code))
