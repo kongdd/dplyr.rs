@@ -41,6 +41,44 @@ mean_ref(x) = sum(x) / length(x)
     @test dplyr.plan(:(summarise(x = sum(Q))))[1] == [:Q]
 end
 
+@testset "string group ranks" begin
+    for keys in (String[], Union{Missing,String}[missing, missing], ["a", "a", "界"],
+                 ["界", missing, "", "a", missing, "界"], ["a", "b", "c", "a"])
+        for v in (keys, view(keys, length(keys):-1:1))
+            codes, levels = dplyr.string_ranks(v)
+            @test isequal(levels, sort!(unique(v)))
+            @test isequal(levels[codes], v)
+            @test isequal(collect(group_key(v)), v)
+        end
+    end
+    df = DataFrame(k=["界", missing, "a", "界", missing], j=["x", "b", "z", "a", "b"])
+    grouped(d) = @dplyr d begin
+        group_by(k, j)
+        summarise(rows = n())
+    end
+    ref = combine(groupby(df, [:k, :j]; sort=true), nrow => :rows)
+    @test isequal(grouped(df), ref)
+    keys = df.k
+    df[!, :k] = group_key(keys)
+    df[!, :j] = group_key(df.j)
+    keys[1] = "changed"
+    @test isequal(grouped(df), ref)
+    df.value = [0, 1, 2, 3, 4]
+    filtered = @dplyr df begin
+        filter(value > 2)
+        group_by(k, j)
+        summarise(rows = n())
+    end
+    @test isequal(filtered, combine(groupby(df[4:5, :], [:k, :j]; sort=true), nrow => :rows))
+    @test isequal(grouped(view(df, [4, 1, 2], :)), grouped(df[[4, 1, 2], :]))
+    @test isempty(grouped(view(df, 1:0, :)))
+    roots = Any[]
+    input, levels = dplyr.prepare(df.k, true, roots)
+    @test only(roots) === df.k.codes && input.data == pointer(df.k.codes)
+    @test levels === df.k.levels
+    @test_throws ArgumentError (@dplyr df summarise(total = sum(k)))
+end
+
 @testset "numeric reduction contracts" begin
     all_stats(d) = @dplyr d summarise(rows = n(), s = sum(x), m = mean(x), lo = minimum(x), hi = maximum(x))
     omit_na(d) = @dplyr d summarise(s = sum(x, na_rm = true), m = mean(x, na_rm = true),

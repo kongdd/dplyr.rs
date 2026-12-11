@@ -4,7 +4,7 @@ using DataFrames: AbstractDataFrame, DataFrame, nrow
 using Libdl: dlext, dlopen, dlsym
 using PrecompileTools: @compile_workload
 
-export @dplyr
+export @dplyr, group_key
 
 # Private ABI; field order and opcodes match native/src/lib.rs.
 struct Input
@@ -27,6 +27,7 @@ const freeptr = Ref{Ptr{Cvoid}}(C_NULL)
 
 function __init__()
     path = get(ENV, "DPLYR_JL_LIBRARY", joinpath(@__DIR__, "..", "deps", "libdplyr_jl.$dlext"))
+    isfile(path) || error("dplyr native library not found: $path. Run julia julia/deps/build.jl from the repository root, or set DPLYR_JL_LIBRARY to a prebuilt library.")
     lib = dlopen(path)
     runptr[] = dlsym(lib, :dj_run)
     freeptr[] = dlsym(lib, :dj_free_error)
@@ -51,13 +52,54 @@ function numeric(v, ::Type{T}, roots, kind) where T
     Input(pointer(values), valid, kind)
 end
 
-# Encode repeated string keys once per distinct value, without copying their UTF-8 bytes.
+# Use lexical ranks so Rust can sort groups without borrowing UTF-8 buffers.
+function string_ranks(v::AbstractVector{T}) where T
+    if issorted(v)
+        levels = T[]
+        codes = Vector{Int64}(undef, length(v))
+        for (i, s) in enumerate(v)
+            (isempty(levels) || !isequal(s, last(levels))) && push!(levels, s)
+            codes[i] = length(levels)
+        end
+        return codes, levels
+    end
+
+    # Hash each row once; after sorting the distinct keys, remap integers only.
+    ids = Dict{T,Int64}()
+    codes = Int64[get!(ids, s, length(ids) + 1) for s in v]
+    levels = sort!(collect(keys(ids)))
+    rank = Vector{Int64}(undef, length(levels))
+    for (i, s) in enumerate(levels)
+        rank[ids[s]] = i
+    end
+    map!(id -> rank[id], codes, codes)
+    codes, levels
+end
+
+struct GroupKey{T} <: AbstractVector{T}
+    codes::Vector{Int64}
+    levels::Vector{T}
+end
+
+Base.size(v::GroupKey) = size(v.codes)
+Base.IndexStyle(::Type{<:GroupKey}) = IndexLinear()
+Base.getindex(v::GroupKey, i::Int) = v.levels[v.codes[i]]
+string_ranks(v::GroupKey) = v.codes, v.levels
+
+"""
+    group_key(v)
+
+Encode a string column once for repeated `@dplyr` groupings. The returned
+read-only vector is independent of subsequent changes to `v`. Store it in
+an existing DataFrame with `df[!, :site] = group_key(df[!, :site])`.
+"""
+group_key(v::Union{AbstractVector{String},AbstractVector{Union{String,Missing}}}) =
+    GroupKey(string_ranks(v)...)
+
 function prepare(v, key_only, roots)
     T = Base.nonmissingtype(eltype(v))
     if T === String && key_only
-        levels = sort!(unique(v))
-        ranks = Dict(s => i for (i, s) in enumerate(levels))
-        codes = Int64[ranks[s] for s in v]
+        codes, levels = string_ranks(v)
         return numeric(codes, Int64, roots, 1), levels
     end
     T === Int64 && return numeric(v, T, roots, 1), nothing
@@ -135,14 +177,24 @@ for T in (String, Union{Missing,String})
 end
 @compile_workload begin
     macroexpand(@__MODULE__, :(@dplyr df begin
-        filter(x > 0.5)
+        filter(x > 0)
+        filter(x <= 10.5)
         group_by(k)
-        summarise(s = sum(x, na_rm = true), rows = n())
+        summarise(rows = n(), s = sum(x), m = mean(x, na_rm = true),
+                  lo = minimum(x), hi = maximum(x, na_rm = false))
     end))
+    # Exercise the result schema without calling Rust during package precompilation.
+    DataFrame(AbstractVector[Int64[1], Float64[2], UInt32[1]], [:key, :value, :rows]; copycols=false)
     for T in (Int64, Float64, String)
         value = T === String ? "a" : one(T)
         prepare([value], true, Any[])
         prepare(Union{Missing,T}[value, missing], true, Any[])
+    end
+    for v in (["b", "a"], [missing, "a"])
+        prepare(v, true, Any[])
+        df = DataFrame(site=v; copycols=false)
+        df[!, :site] = group_key(df[!, :site])
+        prepare(df[!, :site], true, Any[])
     end
 end
 

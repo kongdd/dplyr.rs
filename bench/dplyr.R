@@ -7,12 +7,28 @@ analyze <- function(d) {
     summarise(Q_mean = mean(Q), count = n())
 }
 
+analyze_keys <- function(d) {
+  d |> group_by(site) |> summarise(rows = n(), total = sum(value))
+}
+
 args <- commandArgs(TRUE)
-n <- file.size(args[2]) / 16
+keys_case <- args[1] == "keys"
+if (keys_case) args <- args[-1]
 con <- file(args[2], "rb")
-d <- tibble(site = readBin(con, double(), n), Q = readBin(con, double(), n))
+if (keys_case) {
+  ids <- readBin(con, integer(), file.size(args[2]) / 4)
+  labels <- sprintf("site_%06d", seq_len(max(ids)))
+  d <- tibble(site = labels[ids], value = seq_along(ids) %% 13L)
+  f <- analyze_keys
+} else {
+  n <- file.size(args[2]) / 16
+  d <- tibble(site = readBin(con, double(), n), Q = readBin(con, double(), n))
+  f <- analyze
+}
 close(con)
-out <- analyze(d)
+start <- proc.time()[["elapsed"]]
+out <- f(d)
+first_seconds <- proc.time()[["elapsed"]] - start
 switch(args[1],
   verify = {
     options(digits = 17)
@@ -20,9 +36,9 @@ switch(args[1],
   },
   warm = for (i in seq_len(as.integer(args[3]))) {
     t <- proc.time()[["elapsed"]]
-    analyze(d)
+    f(d)
     cat(proc.time()[["elapsed"]] - t, "\n")
   },
-  cold = NULL,
+  cold = cat(first_seconds, "\n"),
   stop("unknown mode")
 )
