@@ -1,0 +1,69 @@
+name: Julia binary bundles
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['julia-v*']
+
+permissions:
+  contents: read
+
+env:
+  CARGO_BUILD_JOBS: 2
+
+jobs:
+  bundle:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-22.04, platform: linux-x86_64 }
+          - { runner: macos-15, platform: macos-aarch64 }
+          - { runner: windows-2022, platform: windows-x86_64 }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      ARCHIVE: dplyr-jl-${{ matrix.platform }}.tar.gz
+    steps:
+      - uses: actions/checkout@v6
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.10'
+      - run: rustup toolchain install stable --profile minimal
+      - run: julia --startup-file=no julia/deps/build.jl
+        env:
+          RUSTUP_TOOLCHAIN: stable
+      - run: |
+          julia --startup-file=no julia/deps/bundle.jl dplyr-jl
+          tar -czf "$ARCHIVE" dplyr-jl
+      - name: Test the extracted package with its bundled library
+        run: |
+          mkdir extracted
+          tar -xzf "$ARCHIVE" -C extracted
+          cd extracted/dplyr-jl
+          julia --startup-file=no --project=. -e 'using Pkg; Pkg.instantiate()'
+          julia --startup-file=no --project=. test/runtests.jl
+          julia --startup-file=no --project=. examples/analysis.jl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dplyr-jl-${{ matrix.platform }}
+          path: ${{ env.ARCHIVE }}
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/julia-v')
+    needs: bundle
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" dist/dplyr-jl-*.tar.gz --verify-tag --generate-notes --repo "$GITHUB_REPOSITORY"

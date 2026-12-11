@@ -27,7 +27,18 @@ obs[!, :site] = group_key(obs[!, :site])
 
 默认使用 Julia 的包预编译缓存：安装时预编译常用查询、结果表构造和 `group_key`。同一 Julia 环境的各个终端都可复用缓存，不需要自定义镜像或后台服务。每个新进程仍需加载 DataFrames。
 
-从源码使用时，在仓库根目录运行：
+## 安装
+
+发布后可从 [GitHub Releases](https://github.com/kongdd/dplyr.rs/releases) 下载 `dplyr-jl-<平台>.tar.gz`。发布包内置 Rust 动态库，无需 Cargo；支持 macOS arm64、Linux x86_64（Ubuntu 22.04 或兼容系统）和 Windows x86_64。在解压出的 `dplyr-jl` 目录运行：
+
+```sh
+julia --project=. -e 'using Pkg; Pkg.instantiate()'
+julia --project=. examples/analysis.jl
+```
+
+如需在常用 Julia 环境中直接 `using dplyr`，用 `Pkg.develop(path="/解压目录/dplyr-jl")` 加入该环境，并保留解压目录。
+
+其他平台或修改源码后，在仓库根目录运行：
 
 ```sh
 julia julia/deps/build.jl

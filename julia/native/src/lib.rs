@@ -117,13 +117,24 @@ unsafe extern "C" fn dj_run(
     emit: Emit,
 ) -> *mut c_char {
     let result = panic::catch_unwind(|| -> PolarsResult<()> {
+        let steps = slice::from_raw_parts(steps, count);
+        // A count-only query needs the table height, not a Polars plan or input buffers.
+        if width == 0 && !steps.is_empty() && steps.iter().all(|step| step.op == 13) {
+            let rows = u32::try_from(rows)
+                .map_err(|_| polars_err!(ComputeError: "row count exceeds UInt32"))?;
+            for i in 0..steps.len() {
+                let status = emit(ctx, i, 3, ptr::from_ref(&rows).cast(), 1, ptr::null(), 0);
+                polars_ensure!(status == 0, ComputeError: "Julia could not receive the result");
+            }
+            return Ok(());
+        }
         let inputs = if width == 0 { &[] } else { slice::from_raw_parts(inputs, width) };
         let columns = inputs
             .iter()
             .enumerate()
             .map(|(i, x)| input(x, i.to_string().into(), rows))
             .collect::<PolarsResult<_>>()?;
-        let data = query(DataFrame::new(rows, columns)?, slice::from_raw_parts(steps, count))?;
+        let data = query(DataFrame::new(rows, columns)?, steps)?;
         for (i, column) in data.columns().iter().enumerate() {
             emit_column(ctx, emit, i, column)?;
         }

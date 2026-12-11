@@ -12,7 +12,13 @@ mean_ref(x) = sum(x) / length(x)
     ref = combine(groupby(df[(df.Q .> 15) .& .!isnan.(df.Q), :], :site; sort=true), :Q => mean_ref => :Q_mean, nrow => :count)
     @test isequal(got, ref)
     @test isequal(df.Q, [20., 16., 30., 19., NaN, 15.])
-    @test (@dplyr df summarise(rows = n())).rows == [6]
+    rows = (@dplyr df summarise(rows = n())).rows
+    @test rows isa Vector{UInt32} && rows == [6]
+    @test Tuple(only(@dplyr view(df, 2:3, :) summarise(rows = n(), again = n()))) == (2, 2)
+    @test Tuple(only(@dplyr df begin
+        filter(Q > 15)
+        summarise(rows = n())
+    end)) == (4,)
     @test (@dplyr view(df, 2:3, :) summarise(total = sum(Q))).total == [46.]
 
     src = DataFrame(k=Union{Missing,String}[missing,"B","A","A"], v=Union{Missing,Int64}[2,missing,1,missing])
