@@ -10,7 +10,10 @@ from statistics import median
 
 from run import HERE, JULIA, once, output
 
-CASES = ("across", "count", "select", "rename", "group_by", "left_join", "bind_rows")
+CASES = ("mutate", "across", "select", "summarize", "rename", "arrange", "relocate",
+         "count", "group_by", "left_join", "bind_rows",
+         "mutate_nested", "mutate_grouped", "mutate_mixed", "bind_union",
+         "summarize_multi", "arrange_mixed", "relocate_after")
 ENGINES = {
     "R dplyr": ["Rscript", "--vanilla", HERE / "verbs.R"],
     "TidierData.jl": [*JULIA, HERE / "verbs.jl", "tidier"],
@@ -33,7 +36,10 @@ def table(lines):
     text_columns = {"site", "station", ".rows"}
     flags = [name in text_columns for name in header]
     assert all(len(row) == len(header) for row in rows), header
-    return header, [tuple(value if text else Decimal(value)
+    def number(value):
+        return None if value in ("NA", "missing") else Decimal(value)
+
+    return header, [tuple(value if text else number(value)
                           for text, value in zip(flags, row)) for row in rows]
 
 

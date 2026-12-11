@@ -1,5 +1,68 @@
+@testset "query argument normalization" begin
+    call = :(mutate(delta=high - low; by=site))
+    positional = :(mutate(delta=high - low, by=site))
+    @test (@inferred dplyr.query_calls(call)) == dplyr.query_calls(Expr(:block, call))
+    @test (@inferred dplyr.ordered_args(call)) == positional.args[2:end]
+end
+
+using dplyr: Mutation, query_compare
+using Statistics: mean
+
+macro test_expression(rhs)
+    dplyr.expression_mutation(:result, rhs)
+end
+
+@testset "reusable column expressions" begin
+    df = DataFrame(g=["a", "b", "a", "b"], x=[2, missing, 5, 4], y=[3, 1, 2, 5], z=[1., 2., 3., 4.])
+    first_formula = @test_expression (x - y) * (z + 1) + x * x
+    second_formula = @test_expression y - mean(abs(z - 3))
+    @test first_formula.f isa dplyr.ColumnProgram
+    @test typeof(first_formula.f) === typeof(second_formula.f)
+    @test first_formula.inputs == [:x, :y, :z]
+    @test isequal(first_formula(df.x, df.y, df.z), (df.x .- df.y) .* (df.z .+ 1) .+ df.x .* df.x)
+    @test second_formula(df.y, df.z) == df.y .- mean(abs.(df.z .- 3))
+
+    result = @dplyr df |> group_by(g) |>
+        mutate(score=(y - minimum(abs(y - 3))) * (z + 1), filled=coalesce(x, 0) + sum(skipmissing(x))) |>
+        ungroup()
+    @test result.score == [6., -3., 8., 15.]
+    @test result.filled == [9, 4, 12, 8]
+    @test (@dplyr df mutate(a=y - mean(abs(z - 3)))).a == second_formula(df.y, df.z)
+    @test isempty((@dplyr df[1:0, :] mutate(a=(x - y) * (z + 1))).a)
+    nan = DataFrame(x=[missing, NaN, 2.])
+    cmp = @test_expression if_else(x > 1, :high, :low, :unknown)
+    @test cmp.f isa dplyr.ColumnProgram
+    @test (@dplyr nan mutate(a=if_else(x > 1, :high, :low, :unknown))).a == [:unknown, :unknown, :high]
+
+    let (+) = (-)
+        overridden = @test_expression (y + 1) + y
+        @test !(overridden.f isa dplyr.ColumnProgram)
+        @test (@dplyr df mutate(a=(y + 1) + y)).a == fill(-1, nrow(df))
+    end
+    let minimum = maximum
+        @test (@dplyr df mutate(a=y - minimum(y + 1))).a == df.y .- 6
+    end
+    let (+) = Base.:+
+        change_operator(y) = ((+) = (-); y)
+        @test (@dplyr df mutate(b=change_operator(y), a=b + y)).a == zeros(Int, nrow(df))
+        (+) = Base.:+
+        @test (@dplyr df mutate(b=change_operator(y), a=(b + 1) + y)).a == fill(-1, nrow(df))
+    end
+    calls = Int[]
+    custom(y; shift) = (push!(calls, first(y)); y .+ shift)
+    shift = 2
+    opaque = @test_expression 2 * custom(y; shift=shift)
+    @test !(opaque.f isa dplyr.ColumnProgram)
+    @test isempty(calls)
+    @test (@dplyr df mutate(a=2 * custom(y; shift=shift))).a == 2 .* (df.y .+ shift)
+    @test calls == [3]
+end
+
 @testset "column expressions" begin
     df = DataFrame(g=["b", "a", "b", "a", "b"], x=[1, 2, 3, 4, missing], y=[10, 20, 30, 40, 50])
+    sums = @dplyr mutate(df, total=x + y, twice=x + x)
+    @test isequal(sums.total, df.x .+ df.y)
+    @test isequal(sums.twice, df.x .+ df.x)
     bound = 1
     allowed = [2, 4]
     @test (@dplyr df filter(!!bound < x <= 4, x in !!allowed)) == df[[2, 4], :]
@@ -41,4 +104,12 @@
     @test (@dplyr df |> group_by(g) |> filter(row_number() == n()) |> ungroup()).y == [40, 50]
     @test (@dplyr df |> group_by(g) |> summarize(doubled=n() * 2)).doubled == [4, 6]
     @test size(@dplyr DataFrame() transmute(i=row_number())) == (0, 1)
+
+    measured = DataFrame(x=[-2., 3.])
+    colmetadata!(measured, :x, "units", "kg"; style=:note)
+    magnitude = @dplyr mutate(measured, x=abs(x))
+    rows = @dplyr mutate(measured, x=n())
+    @test colmetadata(magnitude, :x, "units") == "kg"
+    @test colmetadata(rows, :x, "units", nothing) === nothing
+    @test measured.x == [-2., 3.]
 end

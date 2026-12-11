@@ -45,7 +45,18 @@ end
     @test names(@dplyr df relocate(g; after=y)) == ["x", "y", "g", "id"]
     @test names(@dplyr df relocate(y; before=where(is_integer))) == ["g", "y", "x", "id"]
     @test names(@dplyr df relocate(y, after=(x, id))) == ["g", "x", "id", "y"]
+    move(t) = @dplyr t relocate(y, "y", x; after=y)
+    @test names(move(df)) == ["g", "y", "x", "id"]
+    @test names(move(df[:, [:id, :y, :g, :x]])) == ["id", "y", "x", "g"]
+    @test names(@dplyr df relocate(id; before=starts_with("absent"))) == ["id", "g", "x", "y"]
+    @test_throws ArgumentError @dplyr df relocate(absent)
+    @test_throws ArgumentError @dplyr df relocate(id; after=absent)
     @test names(df) == ["g", "x", "y", "id"]
+    tagged = colmetadata!(copy(df), :x, "units", "m"; style=:note)
+    shifted = @dplyr tagged relocate(id, x; before=(x, g))
+    @test names(shifted) == ["id", "x", "g", "y"]
+    @test colmetadata(shifted, :x, "units") == "m"
+    @test all(c -> shifted[!, c] !== tagged[!, c], propertynames(tagged))
     @test_throws ArgumentError macroexpand(@__MODULE__, :(@dplyr df relocate(y; before=x, after=id)))
 
     @test (@dplyr df head()) == df[1:6, :]

@@ -28,9 +28,51 @@
     @test bound.source == [1, 1, 1, 2, 2, 2, 2]
     @test isequal(bound.x, [20, 10, 30, missing, missing, missing, missing])
     @test isequal(bound.y, [missing, missing, missing, 100, 200, 201, 400])
+    same = @dplyr x bind_rows(x)
+    @test same == vcat(x, x) && same.x !== x.x
+    tagged = colmetadata!(copy(x), :x, "units", "m"; style=:note)
+    @test colmetadata((@dplyr tagged bind_rows(tagged)), :x, "units") == "m"
     parts = [x, x]
     @test (@dplyr x |> bind_rows(parts...)) == vcat(x, x, x)
     @test (@dplyr x |> bind_cols(x)) == DataFrame(id=x.id, x=x.x, id_1=x.id, x_1=x.x)
     @test_throws ArgumentError @dplyr x |> bind_cols(y)
     @test propertynames(x) == [:id, :x]
+end
+
+import Tables
+struct BindToken
+    id::Int
+end
+Tables.allocatecolumn(::Type{BindToken}, n) = view(Vector{BindToken}(undef, n), :)
+
+@testset "bind_rows column union" begin
+    token = DataFrame(x=[BindToken(1)])
+    tokens = @dplyr token bind_rows(token)
+    @test tokens.x isa SubArray && tokens == vcat(token, token)
+
+    a = DataFrame(z=[1], key=["x"], value=[1], score=Union{Missing,Int}[missing])
+    b = DataFrame(value=[2.5], key=["y"], score=[3.5], extra=[true])
+    empty = DataFrame(extra=Bool[], key=String[], empty_only=Float32[])
+    for frames in ((a, b), (b, a), (DataFrame(), a, empty, b), (a, DataFrame()),
+                   (a[1:0, :], empty), (DataFrame(), DataFrame()))
+        first, rest = frames[1], Base.tail(frames)
+        got = @dplyr first bind_rows(rest...)
+        ref = vcat(frames...; cols=:union)
+        @test isequal(got, ref)
+        @test eltype.(eachcol(got)) == eltype.(eachcol(ref))
+    end
+
+    tagged = colmetadata!(copy(b), :extra, "label", "flag"; style=:note)
+    metadata!(tagged, "origin", "lab"; style=:note)
+    got = @dplyr a bind_rows(tagged)
+    @test colmetadata(got, :extra, "label") == "flag"
+    @test isempty(metadatakeys(got))
+    metadata!(a, "origin", "lab"; style=:note)
+    @test metadata((@dplyr a bind_rows(tagged)), "origin") == "lab"
+
+    bits = DataFrame(extra=BitVector([false]), copycols=false)
+    got = @dplyr bits bind_rows(a)
+    ref = vcat(bits, a; cols=:union)
+    @test isequal(got, ref)
+    @test typeof(got.extra) === typeof(ref.extra)
 end

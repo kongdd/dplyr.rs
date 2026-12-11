@@ -24,7 +24,15 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
       - run: cargo +stable fmt --all -- --check
       - run: cargo +stable clippy --workspace --all-targets -- -D warnings
-      - run: cargo +stable test --workspace --all-targets
+      - if: runner.os != 'Linux'
+        run: cargo +stable test --workspace --all-targets
+      - if: runner.os == 'Linux'
+        uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Test Rust with coverage
+        if: runner.os == 'Linux'
+        run: |
+          rustup component add llvm-tools-preview --toolchain stable
+          cargo +stable llvm-cov --workspace --all-targets --lcov --output-path rust.lcov
       - run: cargo +stable run --example pipeline
       - if: runner.os == 'Linux'
         uses: julia-actions/setup-julia@v2
@@ -36,4 +44,26 @@ jobs:
           DPLYR_JL_LIBRARY: ${{ github.workspace }}/target/debug/libdplyr_jl.so
         run: |
           cargo +stable build -p dplyr-jl
-          julia --startup-file=no --project=julia -e 'using Pkg; Pkg.test()'
+          julia --startup-file=no --project=julia -e 'using Pkg; Pkg.test(coverage=true)'
+      - if: runner.os == 'Linux'
+        uses: julia-actions/julia-processcoverage@v1
+        with:
+          directories: julia/src
+      - name: Upload Rust coverage
+        if: runner.os == 'Linux'
+        uses: codecov/codecov-action@v5
+        with:
+          files: rust.lcov
+          flags: rust
+          disable_search: true
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: true
+      - name: Upload Julia coverage
+        if: runner.os == 'Linux'
+        uses: codecov/codecov-action@v5
+        with:
+          files: lcov.info
+          flags: julia
+          disable_search: true
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: true

@@ -34,23 +34,26 @@ function column_expression(x, bind)
             a, b = map(x -> column_expression(x, bind), args)
             return :(broadcast($(esc(f)), $a, Ref($b)))
         end
-        values = map(args) do arg
-            # Keywords are caller options, not column names.
-            if Meta.isexpr(arg, :parameters)
+        # Rewrite the private argument list in place; lowered nodes need not share a type.
+        keywords = false
+        for (i, arg) in enumerate(args)
+            args[i] = if Meta.isexpr(arg, :parameters)
+                keywords = true  # Keywords are caller options, not column names.
                 Expr(:parameters, [Expr(:kw, opt.args[1], esc(opt.args[2])) for opt in arg.args]...)
             elseif Meta.isexpr(arg, :kw)
+                keywords = true
                 Expr(:kw, arg.args[1], esc(arg.args[2]))
             else
                 column_expression(arg, bind)
             end
         end
         if f isa Symbol && haskey(row_helpers, f)
-            return :(broadcast($(getproperty(row_helpers, f)), $(values...)))
-        elseif f in row_calls && !any(x -> Meta.isexpr(x, :parameters) || Meta.isexpr(x, :kw), args)
-            return :(broadcast($(esc(f)), $(values...)))
+            return :(broadcast($(getproperty(row_helpers, f)), $(args...)))
+        elseif f in row_calls && !keywords
+            return :(broadcast($(esc(f)), $(args...)))
         end
         callable = f isa Symbol && haskey(column_helpers, f) ? getproperty(column_helpers, f) : esc(f)
-        return Expr(:call, callable, values...)
+        return Expr(:call, callable, args...)
     elseif Meta.isexpr(x, :., 2) && Meta.isexpr(x.args[2], :tuple)
         f, args = x.args
         callable = f isa Symbol && haskey(row_helpers, f) ? getproperty(row_helpers, f) : esc(f)
@@ -70,6 +73,8 @@ end
 
 query_compare(op, x, y) = order_missing(x) || order_missing(y) ? missing : op(x, y)
 
+include("expression_program.jl")
+
 function expression_mutation(name, rhs)
     columns, params = Symbol[], Symbol[]
     function bind(col)
@@ -87,7 +92,8 @@ function expression_mutation(name, rhs)
         param = splice!(params, context)
         body = :(let $param = $(first(params)); $body end)
     end
-    f = Expr(:->, Expr(:tuple, params...), body)
+    fallback = Expr(:->, Expr(:tuple, params...), body)
+    f = column_program(body, params, fallback)
     :(Mutation($(QuoteNode(name)), $(QuoteNode(columns)), $f, false))
 end
 

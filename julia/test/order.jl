@@ -1,3 +1,44 @@
+struct ArrangeTestKey
+    rank::Int
+end
+Base.isless(a::ArrangeTestKey, b::ArrangeTestKey) = a.rank > b.rank
+Base.ismissing(x::ArrangeTestKey) = iszero(x.rank)
+
+@testset "arrange composite keys" begin
+    df = DataFrame(a=Union{Missing,Int}[2, 1, 2, 2, 1, missing, missing, 2, 1],
+                   b=[0.0, NaN, -0.0, NaN, -Inf, 0.0, 3.0, 0.0, NaN],
+                   c=["z", "c", "a", "b", "a", "a", "a", "a", "b"], id=1:9)
+    @test (@dplyr df arrange(a, desc(b), c)).id == [5, 9, 2, 3, 8, 1, 4, 7, 6]
+    @test (@dplyr df arrange(desc(b), c)).id == [7, 3, 6, 8, 1, 5, 4, 9, 2]
+    @test (@dplyr view(df, [8, 1, 3], :) arrange(b, c)).id == [8, 3, 1]
+    @test_throws ArgumentError @dplyr df arrange(id, unknown)
+
+    ids = collect(1:4096)
+    for base in (typemin(Int), -5, typemax(Int) - 10)
+        dense = DataFrame(x=base .+ mod.(ids, 11), y=mod.(ids, 7), constant=ones(Int, length(ids)), id=ids)
+        order = sortperm(ids; by=i -> (dense.x[i], -dense.y[i]))
+        @test (@dplyr dense arrange(x, constant, desc(y))).id == order
+        dense.x[1:2] = [typemax(Int), typemin(Int)]
+        @test (@dplyr dense arrange(x)).id == sortperm(dense.x)
+    end
+
+    custom = DataFrame(x=ArrangeTestKey.([0, 2, 1, 2, 0, 2]), y=[1, 3, 0, 2, 0, 2], id=1:6)
+    @test (@dplyr custom arrange(x, y)).id == [4, 6, 2, 3, 5, 1]
+    @test (@dplyr custom arrange(desc(x))).id == [3, 2, 4, 6, 1, 5]
+end
+
+@testset "arrange repeated labels and integer keys" begin
+    id = 1:4096
+    labels = ["", "a", "a\0", "春", "é", "long station name"]
+    df = DataFrame(id=id, site=labels[mod1.(id, length(labels))], day=mod.(id, 17))
+    @test (@dplyr df arrange(site, desc(day))).id == sort(df, [:site, order(:day; rev=true)]).id
+    @test (@dplyr df arrange(day, desc(site))).id == sort(df, [:day, order(:site; rev=true)]).id
+    @test df.id == id
+
+    df.site = string.(id)  # High cardinality: fall back without partially permuting rows.
+    @test (@dplyr df arrange(site, day)).id == sortperm(df.site)
+end
+
 @testset "arrange and ordered slices" begin
     df = DataFrame(g=["b", "a", "b", "a", "b", "c"], x=[missing, NaN, 2., missing, 2., 1.],
                    y=[3, 4, 1, 2, 0, 5], id=1:6)
@@ -39,6 +80,7 @@
     g = @dplyr df group_by(g; drop=false)
     sorted = @dplyr g arrange(desc(x))
     @test groupcols(sorted) == [:g]
+    @test !dplyr.drop_policy(sorted)
     @test parent(sorted).id == [3, 5, 6, 1, 2, 4]
     @test parent(@dplyr g arrange(desc(x); by_group=true)).id == [2, 4, 3, 5, 1, 6]
     lowest = @dplyr g slice_min(x; prop=0.5)

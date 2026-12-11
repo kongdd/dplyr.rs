@@ -1,4 +1,4 @@
-using DataFrames: AsTable
+using DataFrames: AsTable, colmetadatakeys, metadatakeys, ncol
 
 # A concrete callable keeps DataFrames from compiling its transform for each new UDF.
 struct Mutation <: Function
@@ -8,6 +8,15 @@ struct Mutation <: Function
     rowwise::Bool
 end
 
+# A preceding mutation may rebind a captured local operator. Resolve it when the
+# operation runs; only a noncapturing reference to a constant can be cached now.
+function row_mutation(name, cols, @nospecialize(getop), scope, op)
+    if fieldcount(typeof(getop)) == 0 && isdefined(scope, op) && isconst(scope, op)
+        return Mutation(name, cols, getop(), true)
+    end
+    Mutation(name, cols, (xs...) -> broadcast(getop(), xs...), false)
+end
+
 (m::Mutation)(xs...) = m.rowwise ? broadcast(m.f, xs...) : m.f(xs...)
 struct ContextColumn{F} <: Function
     f::F
@@ -15,11 +24,30 @@ end
 
 (c::ContextColumn)(cols) = c.f(isempty(cols) ? Base.OneTo(0) : first(cols))
 
-function mutation_source(m, f)
-    row_context in m.inputs ? AsTable(:) => ContextColumn(f) => m.name : m.inputs => f => m.name
+# expression_mutation keeps the synthetic row context only when no real column is read.
+uses_row_context(m) = length(m.inputs) == 1 && only(m.inputs) === row_context
+
+function mutation_source(table, m, f)
+    uses_row_context(m) || return m.inputs => f => m.name
+    # Any one column carries the row count; AsTable(:) would compile for every schema.
+    df = table isa GroupedDataFrame ? parent(table) : table
+    ncol(df) > 0 && isempty(colmetadatakeys(df)) && return 1 => f => m.name
+    AsTable(:) => ContextColumn(f) => m.name
 end
 
-transform_column!(groups, m) = transform!(groups, mutation_source(m, m); threads=false)
+function transform_column!(table, m)
+    m.f isa ColumnProgram && transform_program!(table, m) && return table
+    # A rowwise broadcast already returns one value per row; no split/combine is needed.
+    if table isa DataFrame && m.rowwise && allunique(m.inputs) &&
+       isempty(metadatakeys(table)) && isempty(colmetadatakeys(table))
+        cols = AbstractVector[table[!, c] for c in m.inputs]
+        if all(c -> c isa Vector, cols)
+            table[!, m.name] = broadcast(m.f, cols...)
+            return table
+        end
+    end
+    transform!(table, mutation_source(table, m, m); threads=false)
+end
 
 function mutate_columns!(out, keys, operations, outputs=nothing; temporary=false)
     source, by = temporary ? comparison_keys(out, keys) : (out, keys)
@@ -49,7 +77,7 @@ function mutate_columns!(out, keys, operations, outputs=nothing; temporary=false
     isnothing(id) ? out : select!(out, Not(id))
 end
 
-preserves_keys(m, keys) = !(m.name in keys) && row_context ∉ m.inputs && isdisjoint(m.inputs, keys)
+preserves_keys(m, keys) = !(m.name in keys) && !uses_row_context(m) && isdisjoint(m.inputs, keys)
 
 function _mutate!(out, keys, mutations, summary)
     if !isnothing(summary) && !isnothing(summary.compact) &&

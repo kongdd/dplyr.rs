@@ -1,4 +1,4 @@
-using DataFrames: combine
+using DataFrames: combine, insertcols!
 
 struct AcrossColumns{S}
     selector::S
@@ -74,6 +74,21 @@ function (s::AcrossScalar)(xs...)
     value isa Ref ? value : Ref(value)
 end
 
+function packed_across(df, keys, mutations)
+    codes = packed_codes(df, keys)
+    isnothing(codes) && return nothing
+    lo, hi = extrema(codes)
+    # Dense integer grouping avoids hashing strings. Leave sparse ranges to Rust.
+    hi - lo < length(codes) || return nothing
+    table = DataFrame(df; copycols=false)
+    insertcols!(table, :_group => codes; makeunique=true, copycols=false)
+    groups = groupby(table, last(propertynames(table)); sort=true)
+    labels = [k => first => k for k in keys]
+    specs = [isnothing(m.f) ? first(keys) => (x -> UInt32(length(x))) => m.name :
+             only(m.inputs) => m.f => m.name for m in mutations]
+    combine(groups, labels, specs; keepkeys=false, threads=false)
+end
+
 function native_across(df, keys, mutations, outputs)
     isempty(keys) && return nothing
     type_of(col) = Base.nonmissingtype(eltype(df[!, col]))
@@ -96,6 +111,8 @@ function native_across(df, keys, mutations, outputs)
             return nothing
         end
     end
+    packed = packed_across(df, keys, mutations)
+    isnothing(packed) || return packed
     # Package precompilation exercises the planner without opening the library.
     runptr[] == C_NULL && return nothing
     _run(df, inputs, steps, vcat(keys, outputs))
@@ -132,7 +149,7 @@ function across_summarise(df, keys, operations; temporary=false)
     end
     table, by = temporary || any(m -> m.f isa DistinctCount, mutations) ? comparison_keys(df, keys) : (df, keys)
     groups = isempty(by) ? df : groupby(table, by; sort=!temporary)
-    specs = [isnothing(m.f) ? nrow => m.name : mutation_source(m, AcrossScalar(m)) for m in mutations]
+    specs = [isnothing(m.f) ? nrow => m.name : mutation_source(df, m, AcrossScalar(m)) for m in mutations]
     out = if by === keys && isdisjoint(keys, outputs)
         combine(groups, specs; threads=false)
     else

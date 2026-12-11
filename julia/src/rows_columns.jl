@@ -1,4 +1,4 @@
-using DataFrames: dropmissing
+using DataFrames: columnindex, dropmissing
 
 rows_selectors(args, verb) = selection_specs(isempty(args) ? (:(:),) : args, verb)
 
@@ -53,6 +53,14 @@ function fill_missing_table(table, df, specs, direction)
     out
 end
 
+function relocate_specs(df, args)
+    # Literal names can share a read-only plan, independent of the input schema.
+    if all(a -> (a isa Symbol && a !== :(:)) || a isa String, args)
+        return QuoteNode(unique!(Symbol[selection_name(a) for a in args]))
+    end
+    :(selection_columns($df, $(selection_specs(args, :relocate))))
+end
+
 function relocate_expr(table, df, args)
     cols, anchor, after = [], nothing, false
     for arg in args
@@ -61,29 +69,38 @@ function relocate_expr(table, df, args)
             key in (:before, :after) || throw(ArgumentError("unknown relocate option: $key"))
             isnothing(anchor) || throw(ArgumentError("relocate accepts only one of before and after"))
             value === :nothing && continue
-            anchor, after = selection_specs((value,), :relocate), key === :after
+            anchor, after = relocate_specs(df, (value,)), key === :after
         else
             push!(cols, arg)
         end
     end
     isempty(cols) && throw(ArgumentError("relocate expects at least one column selector"))
-    :(relocate_table($table, $df, $(selection_specs(cols, :relocate)), $anchor, $after))
+    :(relocate_table($table, $df, $(relocate_specs(df, cols)), $anchor, $after))
 end
 
-function relocate_table(table, df, specs, anchor, after)
-    columns, moved = propertynames(df), selection_columns(df, specs)
-    targets = isnothing(anchor) ? Symbol[] : selection_columns(df, anchor)
-    if isempty(targets)
-        order = vcat(moved, setdiff(columns, moved))
-    else
-        # TidierData moves multiple anchor columns together at the first anchor's position.
-        rest = setdiff(columns, moved, targets)
-        i = findfirst(==(first(targets)), columns)
-        prefix = count(in(rest), view(columns, 1:(i - 1)))
-        targets = setdiff(targets, moved)
-        block = after ? vcat(targets, moved) : vcat(moved, targets)
-        order = vcat(rest[1:prefix], block, rest[(prefix + 1):end])
+function relocate_indices(df, cols)
+    map(cols) do c
+        i = columnindex(df, c)
+        iszero(i) && throw(ArgumentError("unknown column: $c"))
+        i
     end
+end
+
+function relocate_table(table, df, cols, anchor, after)
+    moved = relocate_indices(df, cols)
+    picked = falses(ncol(df))
+    picked[moved] .= true
+    start, block = 1, moved
+    if !isnothing(anchor) && !isempty(anchor)
+        targets = relocate_indices(df, anchor)
+        start = first(targets)  # Also when the first anchor is itself moved.
+        filter!(i -> !picked[i], targets)
+        picked[targets] .= true
+        block = after ? append!(targets, moved) : append!(moved, targets)
+    end
+    order = findall(!, picked)
+    i = searchsortedfirst(order, start)
+    splice!(order, i:(i - 1), block)
     regroup_like(select(df, order), table)
 end
 

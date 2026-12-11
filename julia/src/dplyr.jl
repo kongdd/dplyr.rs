@@ -26,6 +26,7 @@ include("helpers.jl")
 include("mutate.jl")
 include("grouped_mutate.jl")
 include("table.jl")
+include("grouped_expression.jl")
 include("select.jl")
 include("across.jl")
 include("count.jl")
@@ -86,10 +87,11 @@ function string_ranks(v::AbstractVector{T}) where T
 end
 
 # Hash candidate rows once; after sorting the distinct keys, remap integers only.
-function rank_keys!(codes, v::AbstractVector{T}, rows) where T
+function rank_keys!(codes, v::AbstractVector{T}, rows, maxlevels=nothing) where T
     ids = Dict{T,Int64}()
     for i in rows
         codes[i] = get!(ids, v[i], length(ids) + 1)
+        !isnothing(maxlevels) && length(ids) > maxlevels && return nothing
     end
     levels = sort!(collect(keys(ids)))
     rank = Vector{Int64}(undef, length(levels))
@@ -247,73 +249,6 @@ function _run(df::AbstractDataFrame, names, steps, outputs)
     DataFrame(out.columns, outputs; copycols=false)
 end
 
-# Compile the schema-independent entry points at package installation, not on the first query.
-precompile(var"@dplyr", (LineNumberNode, Module, Expr))
-precompile(_run, (DataFrame, Vector{Symbol}, Vector{Step}, Vector{Symbol}))
-# Compile the dynamically dispatched output copies without loading Rust or saving any pointers.
-for T in (Int64, Float64, UInt32)
-    precompile(unpack, (Type{T}, Ptr{Cvoid}, Csize_t, Ptr{UInt8}, Csize_t, Nothing))
-end
-for L in (Vector{String}, Vector{Union{Missing,String}}, PackedKeys)
-    precompile(unpack, (Type{Int64}, Ptr{Cvoid}, Csize_t, Ptr{UInt8}, Csize_t, L))
-end
-@compile_workload begin
-    macroexpand(@__MODULE__, :(@dplyr df begin
-        filter(x > 0)
-        filter(x <= 10.5)
-        group_by(k)
-        summarise(rows = n(), s = sum(x), m = mean(x, na_rm = true),
-                  lo = minimum(x), hi = maximum(x, na_rm = false))
-    end))
-    macroexpand(@__MODULE__, :(@dplyr df |>
-        group_by(k) |>
-        summarise(rows = n())))
-    # Cache the transform machinery; a caller's own kernel is still compiled on first use.
-    obs = DataFrame(a=["k", "k"], b=["x", "y"], i=[1, 2], v=[1., 2.])
-    # Compile the Julia-only table verbs on a tiny frame, never on user data or user functions.
-    @dplyr obs select(a, v)
-    @dplyr obs rename(value = v)
-    @dplyr obs left_join(DataFrame(a=["k"], label=[1]); by=a)
-    @dplyr obs bind_rows(obs)
-    @dplyr obs count(a; wt=v, sort=true)
-    @dplyr obs count(a, i; wt=i)
-    @dplyr obs begin
-        group_by(a)
-        summarise(across(where(is_numeric), sum; names="{col}_total"))
-    end
-    @dplyr obs |> group_by(a) |> summarise(across(c(i, v), sum; names="{col}_total"))
-    macroexpand(@__MODULE__, :(@dplyr df mutate(y = identity(v))))
-    @dplyr obs mutate(y = abs.(v))
-    @dplyr obs begin
-        filter(v > 0)
-        group_by(a, b)
-        mutate(y = sum(v), z = abs.(y))
-    end
-    # Compile grouped handoff and key restoration without calling the native library.
-    groupcols = [:a, :b]
-    plans = mutate_tail(groupcols, [:(summarise(rows = n(), total = sum(v)))])
-    precompile(_mutate!, (DataFrame, typeof(groupcols), Vector{Mutation}, typeof(plans)))
-    restore_group_keys(obs, groupcols, DataFrame(id=[2, 1], rows=UInt32[1, 1], total=[2., 1.]), :id)
-    for w in 0:7
-        precompile(append_bytes!, (Vector{Int64}, Vector{String}, Val{w}))
-    end
-    groups = groupby(obs, partition_keys(obs, groupcols, :id); sort=false)
-    write_column!(obs, groups, Mutation(:v2, [:v], reverse, false), obs.v)
-    write_column!(obs, groups, Mutation(:v3, [:v2], abs, true), obs.v2)
-    # Exercise the result schema without calling Rust during package precompilation.
-    DataFrame(AbstractVector[Int64[1], Float64[2], UInt32[1]], [:key, :value, :rows]; copycols=false)
-    for T in (Int64, Float64, String)
-        value = T === String ? "a" : one(T)
-        prepare([value], true, Any[])
-        prepare(Union{Missing,T}[value, missing], true, Any[])
-    end
-    for v in (["b", "a"], [missing, "a"])
-        prepare(v, true, Any[])
-        prepare(v, true, Any[], [2])
-        df = DataFrame(site=v; copycols=false)
-        df[!, :site] = group_key(df[!, :site])
-        prepare(df[!, :site], true, Any[])
-    end
-end
+include("precompile.jl")
 
 end

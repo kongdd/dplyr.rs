@@ -12,20 +12,26 @@ function append_bytes!(codes, col, ::Val{W}) where W
     true
 end
 
-function partition_keys(out, keys, id)
-    nrow(out) == 0 && return keys
+function packed_codes(out, keys)
+    (isempty(keys) || nrow(out) == 0) && return nothing
     width = 0
     for key in keys
         col = out[!, key]
-        col isa Vector{String} || return keys
+        col isa Vector{String} || return nothing
         width += ncodeunits(first(col))
-        width <= 7 || return keys
+        width <= 7 || return nothing
     end
     codes = zeros(Int64, nrow(out))
     for key in keys
         col = out[!, key]::Vector{String}
-        append_bytes!(codes, col, Val(ncodeunits(first(col)))) || return keys
+        append_bytes!(codes, col, Val(ncodeunits(first(col)))) || return nothing
     end
+    codes
+end
+
+function partition_keys(out, keys, id)
+    codes = packed_codes(out, keys)
+    isnothing(codes) && return keys
     out[!, id] = codes
     [id]
 end

@@ -1,6 +1,6 @@
 function nest_expr(table, verb, args)
     options, positional = Dict{Symbol,Any}(), Any[]
-    labels, nests = Symbol[], Expr[]
+    labels, nests = Symbol[], Any[]
     allowed = verb === :unnest_longer ? (:keep_empty, :indices_include) : (:names_sep,)
     for arg in args
         if Meta.isexpr(arg, :kw, 2) || Meta.isexpr(arg, :(=), 2)

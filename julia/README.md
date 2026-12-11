@@ -92,7 +92,7 @@ sites = DataFrame(site=["A", "B"], basin=["north", "south"])
 
 **与 TidierData 的接口差异。** 不复刻逐动词宏、重导出、自动向量化或 `TidierData_set`；普通 Julia 函数用 `f.(x)` 逐元素调用，`f(x)` 接收整列。TidierData 的 `_by` 是其临时分组写法，本项目只在 `nest` 中接受这一拼法。
 
-**性能实测。** 10 万行七项查询，R dplyr、TidierData.jl、dplyr.jl 的结果一致。dplyr.jl 首次执行七项均快于 TidierData、慢于 R；稳定执行五项快于 TidierData，分组 `across`（2.656 vs 0.955 ms）和 `rename`（0.275 vs 0.095 ms）仍落后。未测动词不作速度判断。[完整三方结果与复现命令](../bench/README.md#七项表操作10-万行三方对照)。
+**性能实测。** 10 万行十一项查询，R dplyr、TidierData.jl、dplyr.jl 的结果一致。dplyr.jl 首次执行均快于 TidierData，其中 `summarize`、`relocate` 的首次中位数也低于 R；稳定执行十项快于 TidierData；复杂查询另列对照。未测动词不作速度判断。[完整三方结果与复现命令](../bench/README.md#表操作10-万行三方对照)。
 
 **内存边界：**`mutate` 复制输入表；Rust 汇总只读取表达式引用的列。连续 `Vector{Int64}`、`Vector{Float64}` 原地借用；非连续视图和可缺测数值列才整理成连续缓冲，可缺测列另用每行 1 位的有效性掩码。`String` 只支持分组：每行存整数编码，不复制字符串内容。结果列由 Julia 持有，组装 `DataFrame` 时不再次复制。执行期间不可并发修改输入；筛选和分组自身仍需要工作内存。
 

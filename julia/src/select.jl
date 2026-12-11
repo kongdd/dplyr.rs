@@ -1,4 +1,4 @@
-import DataFrames: Between, Cols, select
+import DataFrames: Between, Cols, rename!, select
 
 struct WhereColumns{F}
     predicate::F
@@ -85,7 +85,8 @@ function select_expr(table, verb::Symbol, args)
         return :(rename_with_table($table, $(esc(first(args))), $specs))
     end
     specs = selection_specs(args, verb)
-    :(select_table($table, $(QuoteNode(verb)), $specs))
+    verb === :rename && return :(rename_table($table, $specs))
+    :(select_table($table, $specs))
 end
 
 function selected_columns(df, specs)
@@ -111,30 +112,31 @@ function selected_columns(df, specs)
     [source => something(alias, source) for (source, alias) in selected]
 end
 
-function renamed_columns(columns, specs)
+function rename_table(table, specs)
+    df = plain_table(table)
+    for (_, source, _) in specs
+        hasproperty(df, source) || throw(ArgumentError("unknown column: $source"))
+    end
     aliases = Dict{Symbol,Symbol}()
     for (_, source, alias) in specs
         haskey(aliases, source) && throw(ArgumentError("column renamed more than once: $source"))
         aliases[source] = alias
     end
-    [source => get(aliases, source, source) for source in columns]
+    columns = [get(aliases, c, c) for c in propertynames(df)]
+    allunique(columns) || throw(ArgumentError("duplicate output column name in rename"))
+    keys = [get(aliases, k, k) for k in group_keys(table)]
+    regroup(rename!(copy(df), columns), keys, drop_policy(table))
 end
 
 function rename_with_table(table, f, specs)
     df = plain_table(table)
     cols = isempty(specs) ? propertynames(df) : selection_columns(df, specs)
-    select_table(table, :rename, [(false, col, selection_name(f(String(col)))) for col in cols])
+    rename_table(table, [(false, col, selection_name(f(String(col)))) for col in cols])
 end
 
-function select_table(table, verb, specs)
+function select_table(table, specs)
     df, keys = plain_table(table), group_keys(table)
-    columns = propertynames(df)
-    if verb === :rename
-        for (_, source, _) in specs
-            source in columns || throw(ArgumentError("unknown column: $source"))
-        end
-    end
-    projection = verb === :rename ? renamed_columns(columns, specs) : selected_columns(df, specs)
+    projection = selected_columns(df, specs)
     required, outkeys = Pair{Symbol,Symbol}[], Symbol[]
     for key in keys
         pos = findfirst(p -> first(p) === key, projection)
@@ -146,7 +148,7 @@ function select_table(table, verb, specs)
         end
     end
     projection = vcat(required, projection)
-    allunique(last(p) for p in projection) || throw(ArgumentError("duplicate output column name in $verb"))
+    allunique(last(p) for p in projection) || throw(ArgumentError("duplicate output column name in select"))
     # An N×0 projection would silently become 0×0 and make a subsequent count() wrong.
     isempty(projection) && nrow(df) > 0 && throw(ArgumentError("DataFrames cannot retain rows without columns"))
     regroup(select(df, projection), outkeys, drop_policy(table))

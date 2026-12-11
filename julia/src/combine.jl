@@ -1,4 +1,5 @@
-using DataFrames: antijoin, innerjoin, leftjoin, outerjoin, rightjoin, semijoin
+using Tables: allocatecolumn
+using DataFrames: antijoin, innerjoin, leftjoin, outerjoin, rightjoin, semijoin, metadatakeys, colmetadatakeys, ncol
 
 const table_joins = (
     inner_join=innerjoin, left_join=leftjoin, right_join=rightjoin,
@@ -90,10 +91,58 @@ function bind_expr(table, verb, args)
     Expr(:call, :bind_tables, Expr(:parameters, options...), QuoteNode(verb), table, inputs...)
 end
 
+bind_rows(df, others...; source) = vcat(df, others...; cols=:union, source)
+
+function bind_rows(df::DataFrame, other::DataFrame, rest::DataFrame...; source)
+    if isnothing(source)
+        out = bind_dense_rows(DataFrame[df, other, rest...])
+        isnothing(out) || return out
+    end
+    vcat(df, other, rest...; cols=:union, source)
+end
+
+bind_eltype(col::Vector) = eltype(col)
+bind_eltype(::Nothing) = Missing
+
+function bind_dense_column(::Type{T}, offsets, cols) where T
+    out = allocatecolumn(T, last(offsets))
+    for (j, src) in enumerate(cols)
+        values = isnothing(src) ? Iterators.repeated(missing, offsets[j+1] - offsets[j]) : src
+        copyto!(out, offsets[j] + 1, values)
+    end
+    out
+end
+
+function bind_dense_rows(dfs::Vector{DataFrame})
+    # Let DataFrames handle metadata and non-dense columns. Only drop zero-column frames:
+    # a typed, zero-row frame still contributes its schema and missingness.
+    for df in dfs
+        isempty(metadatakeys(df)) && isempty(colmetadatakeys(df)) || return nothing
+        all(col -> col isa Vector, eachcol(df)) || return nothing
+    end
+    filter!(df -> ncol(df) != 0, dfs)
+    names = Symbol[]
+    for df in dfs
+        union!(names, propertynames(df))
+    end
+
+    offsets = cumsum([0; nrow.(dfs)])
+    cols = Vector{Union{Nothing,Vector}}(undef, length(dfs))
+    out = Vector{AbstractVector}(undef, length(names))
+    for (i, name) in enumerate(names)
+        for (j, df) in enumerate(dfs)
+            cols[j] = hasproperty(df, name) ? df[!, name] : nothing
+        end
+        T = mapreduce(bind_eltype, promote_type, cols)
+        out[i] = bind_dense_column(T, offsets, cols)
+    end
+    DataFrame(out, names; copycols=false)
+end
+
 function bind_tables(verb, table, inputs...; source=nothing)
     df = plain_table(table)
     others = map(plain_table, inputs)
-    out = verb === :bind_rows ? vcat(df, others...; cols=:union, source) :
+    out = verb === :bind_rows ? bind_rows(df, others...; source) :
                                hcat(df, others...; makeunique=true)
     regroup_like(out, table)
 end

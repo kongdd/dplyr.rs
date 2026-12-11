@@ -72,6 +72,15 @@ end
     collected = @dplyr df summarise(across(y, Ref))
     @test only(collected.y) == df.y
 
+    totals(d) = @dplyr d |> group_by(a, b) |> summarise(across(x, sum), rows=n())
+    fixed = DataFrame(a=fill("é\0", 3), b=["b", "a", "b"], x=[2, 3, 5], _group=zeros(3))
+    result = totals(fixed)
+    @test result == DataFrame(a=fill("é\0", 2), b=["a", "b"], x=[3., 7.], rows=UInt32[1, 2])
+    @test eltype(result.rows) === UInt32 && eltype(result.x) === Float64
+    # Variable field lengths must not merge tuples with identical concatenations.
+    varying = DataFrame(a=["ab", "a"], b=["c", "bc"], x=[2, 5])
+    @test totals(varying) == DataFrame(a=["a", "ab"], b=["bc", "c"], x=[5., 2.], rows=UInt32[1, 1])
+
     all_cols = @dplyr df begin
         group_by(k)
         summarise(across(everything(), n()))

@@ -1,5 +1,9 @@
 # dplyr.rs
 
+[![CI](https://github.com/kongdd/dplyr.rs/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kongdd/dplyr.rs/actions/workflows/ci.yml)
+[![Rust coverage](https://img.shields.io/codecov/c/github/kongdd/dplyr.rs/main?flag=rust&label=Rust%20coverage)](https://app.codecov.io/gh/kongdd/dplyr.rs?flags%5B0%5D=rust)
+[![Julia coverage](https://img.shields.io/codecov/c/github/kongdd/dplyr.rs/main?flag=julia&label=Julia%20coverage)](https://app.codecov.io/gh/kongdd/dplyr.rs?flags%5B0%5D=julia)
+
 在 Rust 中使用接近 R 的 dplyr / data.table 写法：裸列名、命名赋值和连续管道。
 `R! { ... }` 在编译时展开为列式计算，底层使用 Polars，并补齐本库明确支持的 R 语义。
 
@@ -12,7 +16,9 @@
 - **已实现**：TidierData v0.17.2 的 44 个表动词均可在 `@dplyr` 中调用，涵盖筛选、分组汇总、连接、宽长转换、嵌套和缺测处理。
 - **查询写法**：单步把表放在第一个参数，如 `@dplyr summarise(df, avg=mean(Q); by=site)`；多步用 `|>` 串联。`by` 对应 R 的 `.by`，分组只在当前操作内生效。
 - **待对齐 R dplyr**：单次 `across` 应用多个函数，以及连接的默认重名后缀。参见[逐项清单](julia/README.md#与-tidierdatajl-对照)。
-- **性能**：10 万行、七项同语义查询，dplyr.jl 对 TidierData 首次执行 **7/7** 更快，稳定执行 **5/7** 更快；分组 `across` 和 `rename` 稳定执行仍落后。[三方绝对耗时与复现命令](bench/README.md#七项表操作10-万行三方对照)。
+- **性能**：10 万行、十一项同语义查询，dplyr.jl 对 TidierData 首次执行 **11/11** 更快，稳定执行 **10/11** 更快；复杂查询另列对照。[三方绝对耗时与复现命令](bench/README.md#表操作10-万行三方对照)。
+
+![10 万行数据上十一项表操作的首次与稳定执行耗时：R dplyr、TidierData.jl 与 dplyr.jl 对照](bench/verbs.svg)
 
 ## 使用
 

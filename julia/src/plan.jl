@@ -3,13 +3,14 @@ const comparisons = (:>, :>=, :<, :<=, :(==), :(!=))
 const reductions = (:mean, :sum, :minimum, :maximum)
 is_call(x, f) = Meta.isexpr(x, :call) && first(x.args) === f
 
-query_calls(block) = Meta.isexpr(block, :block) ? filter(x -> !(x isa LineNumberNode), block.args) : [block]
+# Match Expr.args so single verbs and blocks share one planner specialization.
+query_calls(block) = Meta.isexpr(block, :block) ? filter(x -> !(x isa LineNumberNode), block.args) : Any[block]
 
 # Julia moves arguments after `;` ahead of positional arguments in the AST.
 function ordered_args(call)
     args = call.args
     length(args) > 1 && Meta.isexpr(args[2], :parameters) ?
-        [args[3:end]; args[2].args] : args[2:end]
+        append!(args[3:end], (args[2]::Expr).args) : args[2:end]
 end
 
 function filter_parts(call)
@@ -93,9 +94,16 @@ function mutation(arg)
         f = first(rhs.args)
         inputs = rowwise ? rhs.args[2].args : rhs.args[2:end]
         helper = f isa Symbol && (haskey(row_helpers, f) || haskey(column_helpers, f))
-        if !isempty(inputs) && all(x -> x isa Symbol && !(x in (:missing, :nothing, :NaN, :Inf)), inputs) &&
-           !helper && (rowwise || !(f in row_calls || f in comparisons || f in (:in, :∈, :∉)))
-            return :(Mutation($(QuoteNode(name)), $(QuoteNode(Symbol[inputs...])), $(esc(f)), $rowwise))
+        if !helper && !isempty(inputs) && all(x -> x isa Symbol && !(x in (:missing, :nothing, :NaN, :Inf)), inputs)
+            cols = Symbol[inputs...]
+            if rowwise
+                return :(Mutation($(QuoteNode(name)), $(QuoteNode(cols)), $(esc(f)), true))
+            elseif f in row_calls && allunique(cols)
+                return :(row_mutation($(QuoteNode(name)), $(QuoteNode(cols)), () -> $(esc(f)),
+                                      $(esc(:(@__MODULE__))), $(QuoteNode(f))))
+            elseif !(f in row_calls || f in comparisons || f in (:in, :∈, :∉))
+                return :(Mutation($(QuoteNode(name)), $(QuoteNode(cols)), $(esc(f)), false))
+            end
         end
     end
     expression_mutation(name, rhs)
@@ -193,9 +201,24 @@ end
 function expand_query(df, block)
     calls = query_calls(block)
     isempty(calls) && throw(ArgumentError("expected a table verb"))
+    # Don't build both grouped and native plans when there is nothing to fuse.
+    if (length(calls) == 1 && !is_call(calls[1], :summarise) && !is_call(calls[1], :summarize)) ||
+       all(c -> is_call(c, :mutate), calls)
+        return table_query(esc(df), calls)
+    end
     if any(c -> is_call(c, :summarize), calls)
         calls = [is_call(c, :summarize) ? Expr(:call, :summarise, c.args[2:end]...) : c for c in calls]
         block = Expr(:block, calls...)
+    end
+    if length(calls) == 1
+        try
+            summary = plan(calls[1])
+            # `by` is a local grouping option, not a summary output.
+            :by in summary.outputs || return :(single_summary($(esc(df)), $(QuoteNode(summary))))
+        catch err
+            err isa ArgumentError || rethrow()
+        end
+        return table_query(esc(df), calls)
     end
     any(has_local_by, calls) && return table_query(esc(df), calls)
     if length(calls) == 2 && is_call(first(calls), :group_by) && is_call(last(calls), :summarise)
@@ -220,3 +243,5 @@ function expand_query(df, block)
         table_query(esc(df), calls)
     end
 end
+
+include("summary.jl")

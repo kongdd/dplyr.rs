@@ -5,7 +5,9 @@ function order_columns(arg)
     throw(ArgumentError("expected a column or tuple of columns: $arg"))
 end
 
-function arrange_spec(arg)
+const ArrangeSpecs = Tuple{Vararg{Tuple{Symbol,Bool}}}
+
+function arrange_spec(arg)::Tuple{Symbol,Bool}
     arg isa Symbol && return (arg, false)
     is_call(arg, :desc) && length(arg.args) == 2 && arg.args[2] isa Symbol &&
         return (arg.args[2], true)
@@ -58,13 +60,105 @@ function order_less(columns, descending, i, j)
     false
 end
 
-function arrange_table(table, specs; by_group::Bool=false)
+const ArrangeBuiltin = Union{Missing,Bool,Base.BitInteger,Base.IEEEFloat,String,SubString{String},Symbol}
+
+function arrange_builtin(col)
+    T = eltype(col)
+    T === Missing || (T <: ArrangeBuiltin && isconcretetype(Base.nonmissingtype(T)))
+end
+
+@inline function arrange_key_less(a, b, descending)
+    order_missing(a) && return false
+    order_missing(b) && return true
+    a, b = order_value(a), order_value(b)
+    descending ? isless(b, a) : isless(a, b)
+end
+
+function arrange_column!(rows, runs, next, col, descending, refine)
+    lt(i, j) = @inbounds arrange_key_less(col[i], col[j], descending)
+    for run in runs
+        sort!(view(rows, run); lt)
+        refine || continue
+        # Only ties on every preceding key need another pass.
+        start = first(run)
+        for i in (start + 1):last(run)
+            if lt(rows[start], rows[i])
+                i - start > 1 && push!(next, start:(i - 1))
+                start = i
+            end
+        end
+        last(run) > start && push!(next, start:last(run))
+    end
+end
+
+# Dense integers and repeated labels can share the same stable counting passes.
+function compact_order!(rows, columns)
+    length(rows) >= 128 && all(c -> first(c) isa Union{Vector{Int},Vector{String}}, columns) || return false
+    keys = Tuple{Vector{Int},Bool,Int,Int}[]
+    for (col, desc) in columns
+        if col isa Vector{String}
+            # Bound dictionary growth on identifier columns; compare those instead.
+            codes = similar(rows)
+            ranked = rank_keys!(codes, col, eachindex(col), length(rows) ÷ 16)
+            isnothing(ranked) && return false
+            push!(keys, (codes, desc, 1, length(last(ranked))))
+        else
+            values = col::Vector{Int}
+            lo, hi = extrema(values)
+            span = unsigned(hi) - unsigned(lo)
+            span < length(rows) || return false
+            push!(keys, (values, desc, lo, Int(span) + 1))
+        end
+    end
+    src, dst = rows, similar(rows)
+    counts = Int[]
+    for (values, desc, lo, n) in Iterators.reverse(keys)
+        n == 1 && continue
+        fill!(resize!(counts, n), 0)
+        @inbounds for v in values
+            counts[v - lo + 1] += 1
+        end
+        pos = 1
+        for b in (desc ? (n:-1:1) : (1:n))
+            counts[b], pos = pos, pos + counts[b]
+        end
+        @inbounds for i in src
+            b = values[i] - lo + 1
+            dst[counts[b]] = i
+            counts[b] += 1
+        end
+        src, dst = dst, src
+    end
+    src === rows || copyto!(rows, src)
+    true
+end
+
+Base.@nospecializeinfer function arrange_table(table, @nospecialize(specs::ArrangeSpecs); by_group::Bool=false)
     df = plain_table(table)
-    by_group && (specs = (map(k -> (k, false), group_keys(table))..., specs...))
-    columns = map(s -> df[!, s[1]], specs)
-    descending = map(last, specs)
+    columns = Tuple{AbstractVector,Bool}[]
+    if by_group
+        for name in group_keys(table)
+            push!(columns, (df[!, name], false))
+        end
+    end
+    for (name, descending) in specs
+        push!(columns, (df[!, name], descending))
+    end
+
     rows = collect(1:nrow(df))
-    isempty(columns) || sort!(rows; lt=(i, j) -> order_less(columns, descending, i, j))
+    if any(s -> !arrange_builtin(first(s)), columns)
+        # Retain the original comparator for user-defined orderings.
+        keys, descending = Tuple(map(first, columns)), Tuple(map(last, columns))
+        sort!(rows; lt=(i, j) -> order_less(keys, descending, i, j))
+    elseif length(rows) > 1 && !isempty(columns) && !compact_order!(rows, columns)
+        runs, next = [1:length(rows)], UnitRange{Int}[]
+        for (i, (col, descending)) in enumerate(columns)
+            isempty(runs) && break
+            arrange_column!(rows, runs, next, col, descending, i < length(columns))
+            empty!(runs)
+            runs, next = next, runs
+        end
+    end
     regroup_like(df[rows, :], table)
 end
 

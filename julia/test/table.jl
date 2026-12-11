@@ -8,6 +8,27 @@
     @test (@dplyr g summarise(total = sum(x))).total == [3, 12]
     @test (@dplyr g[[1]] summarise(total = sum(x))) == DataFrame(g=["a"], total=[3.])
 
+    # Reductions follow group membership; pointwise arithmetic keeps the original row order.
+    values = DataFrame(k=[2, 1, 2, 1], x=Union{Missing,Int}[2, 9, 6, missing])
+    scored = @dplyr values |> group_by(k) |>
+        mutate(z=(x - minimum(x)) * (k + 1), span=maximum(x) - minimum(x)) |> ungroup()
+    @test isequal(scored.z, [0, missing, 12, missing])
+    @test isequal(scored.span, [4, missing, 4, missing])
+    @test propertynames(values) == [:k, :x]
+    @test (@dplyr g[[1]] |> mutate(z=x - minimum(x)) |> ungroup()).z == [0]
+    @test (@dplyr df |> group_by(g) |> mutate(z=sum(sum(x)) - x) |> ungroup()).z == [8, 0, 4]
+
+    mixed = DataFrame(g=[1, 2], x=Union{Int,Float64}[2^53 + 1, 2.5])
+    widened = @dplyr mixed |> group_by(g) |> mutate(y=replace_missing(x, 0)) |> ungroup()
+    @test widened.y isa Vector{Float64} && widened.y[1] == Float64(2^53)
+    conflicting = DataFrame(g=[1, 2], x=[1, -1], y=[-2, 1])
+    err = try
+        @dplyr conflicting |> group_by(g) |> mutate(v=sqrt(x) + log(y)) |> ungroup()
+    catch ex
+        ex
+    end
+    @test err isa DomainError && err.val == -2
+
     calls = Ref(0)
     source() = (calls[] += 1; df)
     result = @dplyr source() begin
