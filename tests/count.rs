@@ -57,11 +57,28 @@ fn extra_groups_are_transient_and_computed_on_ungrouped_input() -> PolarsResult<
 #[test]
 fn empty_and_invalid_counts() -> PolarsResult<()> {
     let d = data_table!(g = Vec::<&str>::new(), w = Vec::<f64>::new())?;
-    assert_eq!(d.clone().count(["g"]).collect()?.height(), 0);
-    assert_eq!(d.clone().count([]).collect()?.column("n")?.u32()?.get(0), Some(0));
-    let weighted =
-        d.clone().count_with([], CountOptions { wt: Some(col("w")), ..Default::default() });
-    assert_eq!(weighted.collect()?.column("n")?.f64()?.get(0), Some(0.0));
+    for drop in [true, false] {
+        assert_eq!(
+            d.clone()
+                .count_with(["g"], CountOptions { drop, ..Default::default() })
+                .collect()?
+                .height(),
+            0
+        );
+        assert_eq!(
+            d.clone()
+                .count_with([], CountOptions { drop, ..Default::default() })
+                .collect()?
+                .column("n")?
+                .u32()?
+                .get(0),
+            Some(0)
+        );
+        let weighted = d
+            .clone()
+            .count_with([], CountOptions { wt: Some(col("w")), drop, ..Default::default() });
+        assert_eq!(weighted.collect()?.column("n")?.f64()?.get(0), Some(0.0));
+    }
     assert!(d.clone().count(["missing"]).collect().is_err());
     assert!(R! { d |> count(wt = g) |> collect() }.is_err());
     assert_eq!(R! { d |> count() |> count() |> collect() }?.column("n")?.u32()?.get(0), Some(1));

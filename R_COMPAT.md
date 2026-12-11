@@ -108,9 +108,15 @@ let result = R! { d |> filter(Q > @q_min) |> collect() }?;
 同一次 `mutate` 修改分组键时，后续表达式仍使用调用前的组；下一次调用采用新分组。
 空输入和空列选择均保留正确的行数与列结构。
 
+### count
+
 `count(wet = Q > 0)` 先在未分组数据上计算 `wet`，再将其加入计数键；可用的表达式见下节。
-`.drop = FALSE` 不会为普通列补行；未出现的因子水平（包括 Polars 枚举类别）暂不支持补全。
 加权结果沿用 `sum` 的 `Float64` 类型，不保证 R 的整数权重类型。
+
+只按普通列分组时，`.drop = FALSE` 不补行。若任一分组键是 Polars `Categorical` 或 `Enum`，即使输入为空，也会明确报错。默认构建不启用这两种类型。
+`Categorical` 的共享、可增长字典不能代表单列声明的因子水平；`Enum` 虽有固定顺序，但尚未实现按分组键顺序展开空组。
+Polars 0.55.2 的 `dtype-categorical` 也不会自动启用小型 `Enum` 使用的 `dtype-u8` / `dtype-u16`。
+例如因子 `f` 的水平依次为 `b, a`，输入只有 `(b, 1)`：R 的 `count(f, x, .drop = FALSE)` 补 `(a, NA)`，而 `count(x, f, .drop = FALSE)` 补 `(1, a)`。两种空组计数（含加权）均为零，不能用全局笛卡尔积代替。
 
 ## 3. 表达式与缺测
 

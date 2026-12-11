@@ -446,13 +446,16 @@ impl Frame {
         if !drop {
             self = self.edit(|mut plan, marker| {
                 let s = schema(&mut plan, marker)?;
-                if groups
-                    .iter()
-                    .any(|key| s.get(key).is_some_and(|t| t.is_categorical() || t.is_enum()))
-                {
-                    return Err(error(
-                        "count with .drop = FALSE does not expand categorical levels",
-                    ));
+                for key in &groups {
+                    let dtype = s.try_get(key)?;
+                    if dtype.is_categorical() {
+                        return Err(error(
+                            "count with .drop = FALSE does not support Polars Categorical: its shared dictionary is not a fixed factor domain",
+                        ));
+                    }
+                    if dtype.is_enum() {
+                        return Err(error("count with .drop = FALSE does not expand Polars Enum levels"));
+                    }
                 }
                 Ok(plan)
             });

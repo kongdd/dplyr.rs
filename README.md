@@ -86,7 +86,7 @@ let result = R! {
 `count()` 统计总行数（已有分组时按组统计）；`count(site, year)` 临时增加分组键，结果仍保留输入的分组。
 `wt` 对权重求和并忽略 NA/NaN；`sort = TRUE` 按计数降序，同值保持原顺序。
 默认结果列名从 `n` 开始，遇到同名分组键就追加 `n`；显式同名时用计数替换该键。
-`.drop = FALSE` 对普通列无影响，暂不支持补全未出现的因子水平。
+`.drop = FALSE` 对普通分组键无影响；若分组键含 Polars `Categorical` 或 `Enum`，则明确报错，不会只返回已出现的分组。详见 [R 兼容说明](R_COMPAT.md#count)。
 
 显式接口仍可用，如 `Frame::select`、`mutate`、`summarise`、`pipe`，便于动态构造查询。
 Rust 中可用 `frame.count(["site"])`，或用 `frame.count_with(["site"], options)` 传入 `CountOptions`。
