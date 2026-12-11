@@ -1,4 +1,4 @@
-function integer_reduction(x::Vector{Int64}, op::UInt32, bound::Int64)
+function integer_reduction(x::StridedVector{Int64}, op::UInt32, bound::Int64)
     op == 16 && return isempty(x) ? Inf : Float64(minimum(x))
     op == 17 && return isempty(x) ? -Inf : Float64(maximum(x))
     if !isempty(x)
@@ -10,10 +10,10 @@ function integer_reduction(x::Vector{Int64}, op::UInt32, bound::Int64)
     op == 15 ? total : total / length(x)
 end
 
-function dense_summary(df::DataFrame, inputs, steps, outputs)
+function dense_summary(df, inputs, steps, outputs)
     # Keep the native accumulation order for floats and the existing NA handling.
     for name in inputs
-        df[!, name] isa Vector{Int64} || return nothing
+        df[!, name] isa StridedVector{Int64} || return nothing
     end
     rows = nrow(df)
     rows <= typemax(UInt32) || return nothing
@@ -23,7 +23,7 @@ function dense_summary(df::DataFrame, inputs, steps, outputs)
         columns[i] = if s.op == 13
             UInt32[rows]
         else
-            x = df[!, inputs[s.column + 1]]::Vector{Int64}
+            x = df[!, inputs[s.column + 1]]::StridedVector{Int64}
             value = integer_reduction(x, s.op, bound)
             isnothing(value) && return nothing
             Float64[value]
@@ -32,8 +32,10 @@ function dense_summary(df::DataFrame, inputs, steps, outputs)
     DataFrame(columns, outputs; copycols=false)
 end
 
-single_summary(table, p) = table_summary(table, p)
-function single_summary(df::DataFrame, p)
-    out = dense_summary(df, p...)
-    isnothing(out) ? _run(df, p...) : out
+function _run(df::AbstractDataFrame, inputs, steps, outputs)
+    if all(s -> 13 <= s.op <= 17, steps)
+        out = dense_summary(df, inputs, steps, outputs)
+        isnothing(out) || return out
+    end
+    run_native(df, inputs, steps, outputs)
 end

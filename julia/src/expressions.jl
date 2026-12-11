@@ -4,9 +4,11 @@ const row_calls = (:+, :-, :*, :/, :^, :%, :!, :&, :|, :abs, :abs2, :sqrt, :log,
                    :ismissing, :isnan, :isfinite, :isinf, :isequal, :isodd, :iseven,
                    :startswith, :endswith, :contains, :occursin, :coalesce, :ifelse)
 
+const column_constants = (:missing, :nothing, :NaN, :Inf)
+
 function column_expression(x, bind)
     if x isa Symbol
-        x in (:missing, :nothing, :NaN, :Inf) && return esc(x)
+        x in column_constants && return esc(x)
         return bind(x)
     elseif x isa QuoteNode || !(x isa Expr)
         return x
@@ -28,7 +30,7 @@ function column_expression(x, bind)
             end
             return out
         elseif f in comparisons && length(args) == 2
-            a, b = map(x -> column_expression(x, bind), args)
+            a, b = column_expression(args[1], bind), column_expression(args[2], bind)
             return :(broadcast(query_compare, Ref($(esc(f))), $a, $b))
         elseif f in (:in, :∈, :∉) && length(args) == 2
             a, b = map(x -> column_expression(x, bind), args)
@@ -75,7 +77,7 @@ query_compare(op, x, y) = order_missing(x) || order_missing(y) ? missing : op(x,
 
 include("expression_program.jl")
 
-function expression_mutation(name, rhs)
+function expression_mutation(name, rhs, kernel=nothing)
     columns, params = Symbol[], Symbol[]
     function bind(col)
         i = findfirst(==(col), columns)
@@ -93,7 +95,7 @@ function expression_mutation(name, rhs)
         body = :(let $param = $(first(params)); $body end)
     end
     fallback = Expr(:->, Expr(:tuple, params...), body)
-    f = column_program(body, params, fallback)
+    f = column_program(body, params, fallback, kernel)
     :(Mutation($(QuoteNode(name)), $(QuoteNode(columns)), $f, false))
 end
 
@@ -103,10 +105,64 @@ function table_filter_expr(table, call, args)
         return :(regroup_like($result, $table))
     end
     isempty(args) && return table
-    :(regroup_like(filter_rows(plain_table($table), group_keys($table), $(filter_conditions(args))), $table))
+    fallback = :(regroup_like(filter_rows(plain_table($table), group_keys($table), $(filter_conditions(args))), $table))
+    length(args) == 1 || return fallback
+    condition = only(args)
+    predicate = unary_filter_parts(condition)
+    # Grouped conditions still run on group views, and shadowed functions use the caller's path.
+    if !isnothing(predicate)
+        name, col, negated = predicate
+        guard = base_filter_binding(name)
+        negated && (guard = :($guard && $(base_filter_binding(:!))))
+        x = gensym(:column)
+        return :(if $table isa DataFrame && $guard && ($x = $table[!, $(QuoteNode(col))]) isa PrimitiveFilterColumn
+                     $table[column_predicate_mask($(getfield(Base, name)), $x, $negated), :]
+                 else
+                     $fallback
+                 end)
+    end
+    Meta.isexpr(condition, :call, 3) || return fallback
+    op, lhs, rhs = condition.args
+    op in comparisons && lhs isa Symbol && rhs isa Symbol &&
+        lhs ∉ column_constants && rhs ∉ column_constants || return fallback
+    :(if $table isa DataFrame && $(base_filter_binding(op))
+          filter_columns($table, $(getfield(Base, op)), $(QuoteNode(lhs)), $(QuoteNode(rhs)))
+      else
+          $fallback
+      end)
 end
 
-filter_conditions(args) = Expr(:tuple, (expression_mutation(:filter, arg) for arg in args)...)
+function base_filter_binding(name)
+    binding = esc(name)
+    :($(Expr(:isdefined, binding)) && $binding === $(getfield(Base, name)))
+end
+
+function unary_filter_parts(condition)
+    negated = is_call(condition, :!) && length(condition.args) == 2
+    call = negated ? condition.args[2] : condition
+    Meta.isexpr(call, :call, 2) || return nothing
+    name, col = call.args
+    name in (:ismissing, :isnan, :isfinite, :isinf) && col isa Symbol && col ∉ column_constants || return nothing
+    (name, col, negated)
+end
+
+# One executor signature for any number of predicates; evaluate them in source order.
+filter_conditions(args) = Expr(:ref, :Mutation, map(filter_condition, args)...)
+
+struct LiteralFilter{F,T} <: Function
+    op::F
+    bound::T
+end
+
+(f::LiteralFilter)(x) = broadcast(query_compare, Ref(f.op), x, f.bound)
+
+function filter_condition(arg)
+    parts = literal_filter_parts(arg)
+    isnothing(parts) && return expression_mutation(:filter, arg)
+    idx, col, bound = parts
+    col in column_constants && return expression_mutation(:filter, arg)
+    expression_mutation(:filter, arg, LiteralFilter(getfield(Base, comparisons[idx]), bound))
+end
 
 function filter_rows(df, keys, conditions)
     keep = trues(nrow(df))
@@ -122,18 +178,76 @@ end
 
 function apply_conditions!(keep, df, conditions)
     for condition in conditions
-        result = condition(map(c -> c === row_context ? Base.OneTo(nrow(df)) : df[!, c], condition.inputs)...)
-        if result isa AbstractVector
-            length(result) == length(keep) || throw(ArgumentError("filter must return one value per row"))
-            for (i, value) in enumerate(result)
-                keep[i] &= filter_bool(value)
-            end
-        else
-            keep .&= filter_bool(result)
-        end
+        column(c) = c === row_context ? Base.OneTo(nrow(df)) : df[!, c]
+        inputs = condition.inputs
+        result = length(inputs) == 1 ? condition(column(first(inputs))) : condition(map(column, inputs)...)
+        apply_filter_result!(keep, result)
     end
+end
+
+function apply_filter_result!(keep, result)
+    if result isa AbstractVector
+        length(result) == length(keep) || throw(ArgumentError("filter must return one value per row"))
+        for (i, value) in enumerate(result)
+            keep[i] &= filter_bool(value)
+        end
+    else
+        keep .&= filter_bool(result)
+    end
+    keep
 end
 
 filter_bool(::Missing) = false
 filter_bool(x::Bool) = x
 filter_bool(x) = throw(ArgumentError("filter must return true, false or missing, got $(typeof(x))"))
+
+function filter_columns(df, op::F, lhs, rhs) where F
+    x = df[!, lhs]
+    y = rhs === lhs ? x : df[!, rhs]
+    df[column_comparison_mask(op, x, y), :]
+end
+
+const PrimitiveFilterColumn = Union{BitVector,Vector{<:Union{Missing,Bool,Base.BitInteger,Base.IEEEFloat}}}
+
+function column_predicate_mask(f::F, x::PrimitiveFilterColumn, negated::Bool) where F
+    keep = BitVector(undef, length(x))
+    @inbounds for i in eachindex(x)
+        value = f(x[i])
+        keep[i] = filter_bool(negated ? !value : value)
+    end
+    keep
+end
+
+function (f::LiteralFilter)(x::PrimitiveFilterColumn)
+    keep = BitVector(undef, length(x))
+    @inbounds for i in eachindex(x)
+        keep[i] = filter_bool(query_compare(f.op, x[i], f.bound))
+    end
+    keep
+end
+
+function column_comparison_mask(op, x, y)
+    apply_filter_result!(trues(length(x)), broadcast(query_compare, Ref(op), x, y))
+end
+
+comparison_present(x) = !ismissing(x) && !(x isa AbstractFloat && isnan(x))
+
+function column_comparison_mask(op::F, x::PrimitiveFilterColumn, y::PrimitiveFilterColumn) where F
+    keep = BitVector(undef, length(x))
+    @inbounds for i in eachindex(x, y)
+        a, b = x[i], y[i]
+        # Reject NaN even for !=; let Base compare the original types without promoting them.
+        keep[i] = comparison_present(a) && comparison_present(b) && filter_bool(op(a, b))
+    end
+    keep
+end
+
+# Cache kernels by operand type, not by column name or query shape.
+for name in comparisons
+    F = typeof(getfield(Base, name))
+    precompile(filter_columns, (DataFrame, F, Symbol, Symbol))
+    for X in (Int, Float64), Y in (Int, Float64),
+        A in (X, Union{Missing,X}), B in (Y, Union{Missing,Y})
+        precompile(column_comparison_mask, (F, Vector{A}, Vector{B}))
+    end
+end

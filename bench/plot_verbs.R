@@ -6,9 +6,8 @@ colours <- c("R dplyr" = "#2169AE", "TidierData.jl" = "#CB3C33", "dplyr.jl" = "#
 phases <- c("First execution", "Repeated execution")
 
 # Read the published table so the figure has no separate copy of the timings.
-read_timings <- function(path) {
-  lines <- readLines(path, encoding = "UTF-8")
-  start <- grep("^## .*10 万行三方对照$", lines)
+read_timings <- function(lines, heading) {
+  start <- which(lines == heading)
   stopifnot(length(start) == 1L)
   section <- tail(lines, -start)
   end <- match(TRUE, startsWith(section, "## "), nomatch = length(section) + 1L)
@@ -30,7 +29,6 @@ read_timings <- function(path) {
   }
   data <- do.call(rbind, lapply(seq_along(colours), engine_timings))
   stopifnot(all(is.finite(data$ms)), all(data$ms > 0))
-  data$x <- as.integer(data$task) + 0.2 * (as.integer(data$engine) - 2L)
   data
 }
 
@@ -74,7 +72,7 @@ add_symbols <- function(defs) {
 }
 
 write_plot <- function(figure, path, n_tasks) {
-  svg <- svglite::stringSVG(print(figure), width = 12, height = 7.5, bg = "white")
+  svg <- svglite::stringSVG(print(figure), width = 15, height = 7.5, bg = "white")
   doc <- read_xml(as.character(svg))
   ns <- xml_ns(doc)
   defs <- xml_find_first(doc, ".//d1:defs", ns)
@@ -98,9 +96,14 @@ write_plot <- function(figure, path, n_tasks) {
   write_xml(doc, path)
 }
 
-data <- read_timings("bench/README.md")
+lines <- readLines("bench/README.md", encoding = "UTF-8")
+single <- read_timings(lines, "## 表操作：10 万行三方对照")
+workflows <- read_timings(lines, "## dplyr 文档案例：组合查询")
+data <- rbind(single, workflows)
+data$x <- as.integer(data$task) + 0.2 * (as.integer(data$engine) - 2L)
 verbs <- levels(data$task)
 figure <- ggplot(data, aes(x, ms, colour = engine)) +
+  geom_vline(xintercept = nlevels(single$task) + 0.5, linetype = "dashed", colour = "grey50") +
   geom_point(size = 4) +
   geom_point(
     data = slow_queries(data), shape = 0, size = 8, stroke = 1,
@@ -118,15 +121,15 @@ figure <- ggplot(data, aes(x, ms, colour = engine)) +
   ) +
   scale_colour_manual(values = colours) +
   labs(
-    title = "Table operations on 100,000 rows",
+    title = "Single verbs (left) and real-data workflows (right)",
     subtitle = paste(
       "Lower is faster (log scales). Red boxes mark dplyr.jl times:",
       "First: at least 10× R dplyr time. Repeated: slower than R dplyr or TidierData.jl.", sep = "\n"
     ),
     x = "Operation", y = "Median elapsed time (ms)", colour = "Implementation",
     caption = paste(
-      "Apple M5 Max · 1 thread · First: 3 fresh processes after loading packages and data",
-      "Repeated: 21 runs in one process · Exact times in the table below", sep = "\n"
+      "Apple M5 Max · 1 thread · Single verbs: 100,000 rows, 3 fresh processes / 21 repeated runs",
+      "Workflows: 87 characters or 20,778 storm observations, 5 fresh processes / 41 repeated runs", sep = "\n"
     )
   ) +
   theme_bw(base_size = 14) +

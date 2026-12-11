@@ -39,6 +39,63 @@
     @test propertynames(x) == [:id, :x]
 end
 
+@testset "inner_join followed by equality filter" begin
+    x = DataFrame(key=["b", "a", "b", "a", "c", "z", "x", "b", "b"],
+                  value=Union{Missing,Int}[4, 2^53+1, 3, 2^53, 1, 0, 9, missing, 4], row=1:9)
+    y = DataFrame(key=["a", "c", "b", "z"], peak=[Float64(2^53), NaN, 4.0, -0.0])
+    colmetadata!(x, :value, "units", "m"; style=:note)
+    colmetadata!(y, :peak, "units", "m"; style=:note)
+    metadata!(x, "left_only", true; style=:note)
+    separate(a, b) = @dplyr (@dplyr a |> inner_join(b, by=key)) filter(value == peak)
+    combined(a, b) = @dplyr a |> inner_join(b, by=key) |> filter(value == peak)
+
+    calls = Ref(0)
+    rhs(b) = (calls[] += 1; b)
+    out = @dplyr x |> inner_join(rhs(y), key) |> filter(peak == value)
+    @test calls[] == 1
+    @test out.row == [1, 4, 6, 9]
+    @test isequal(out, separate(x, y))
+    @test eltype.(eachcol(out)) == eltype.(eachcol(separate(x, y)))
+    @test isempty(metadatakeys(out))
+    @test colmetadata(out, :value, "units") == colmetadata(out, :peak, "units") == "m"
+
+    duplicates = vcat(y, y[3:3, :])
+    @test isequal(@dplyr(x |> inner_join(rhs(duplicates), by=key) |> filter(value == peak)), separate(x, duplicates))
+    @test calls[] == 2
+    collisions = transform(y, :peak => identity => :value)
+    for (a, b) in ((x, collisions), (view(x, :, :), y), (x[1:0, :], y),
+                   (x, y[1:0, :]), (x, transform(y, :peak => (p -> fill(-1, length(p))) => :peak)))
+        @test isequal(combined(a, b), separate(a, b))
+    end
+    @test_throws ArgumentError combined(x, rename(y, :peak => :other))
+    @test_throws ArgumentError combined(x, rename(y, :key => :id))
+    @test_throws ArgumentError @dplyr x |> inner_join(collisions, by=key, makeunique=false) |> filter(value == peak)
+
+    grouped = groupby(x, :key)
+    @test isequal(parent(combined(grouped, y)), parent(separate(grouped, y)))
+    @test DataFrames.groupcols(combined(grouped, y)) == [:key]
+    let (==) = (a, b) -> a > b
+        @test isequal((@dplyr x |> inner_join(y, by=key) |> filter(value == peak)).row, [2])
+    end
+
+    a = DataFrame(key=[missing, 1], value=[1, 2])
+    b = DataFrame(key=[missing, 1], peak=[1, 2])
+    @test isequal(combined(a, b), separate(a, b))
+    @test (@dplyr a |> inner_join(b, by=key, na_matches=:never) |> filter(value == peak)).key == [1]
+    for bad in (NaN, -0.0)
+        @test_throws ArgumentError combined(DataFrame(key=[1.0, bad], value=[2, 0]), b[2:2, :])
+        @test_throws ArgumentError combined(a[2:2, :], DataFrame(key=[1.0, bad], peak=[2, 0]))
+    end
+    dense = DataFrame(key=repeat([2, 1], 64), value=fill(5, 128))
+    peaks = DataFrame(key=[1, 2], peak=[5, 5])
+    @test combined(dense, peaks) == separate(dense, peaks)
+
+    payload = Vector{String}(undef, 2)
+    payload[1] = "ok"
+    @test_throws UndefRefError combined(DataFrame(key=[1, 2], value=[1, 0], payload=payload),
+                                       DataFrame(key=[1, 2], peak=[1, 2]))
+end
+
 import Tables
 struct BindToken
     id::Int

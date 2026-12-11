@@ -199,6 +199,13 @@ end
     @test isequal(filtered, combine(groupby(df[4:5, :], [:k, :j]; sort=true), nrow => :rows))
     @test isequal(grouped(view(df, [4, 1, 2], :)), grouped(df[[4, 1, 2], :]))
     @test isempty(grouped(view(df, 1:0, :)))
+
+    # Whole-column packing preserves byte order; even a late long key must fall back.
+    short = DataFrame(k=repeat(["a\0", "", "界", "a", "1234567"], 1000), j=repeat([1, 2], 2500))
+    for last_key in ("α", "12345678")
+        short.k[end] = last_key
+        @test isequal(grouped(short), combine(groupby(short, [:k, :j]; sort=true), nrow => :rows))
+    end
     roots = Any[]
     input, levels = dplyr.prepare(df.k, true, roots)
     @test only(roots) === df.k.codes && input.data == pointer(df.k.codes)

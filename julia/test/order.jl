@@ -33,6 +33,8 @@ end
     df = DataFrame(id=id, site=labels[mod1.(id, length(labels))], day=mod.(id, 17))
     @test (@dplyr df arrange(site, desc(day))).id == sort(df, [:site, order(:day; rev=true)]).id
     @test (@dplyr df arrange(day, desc(site))).id == sort(df, [:day, order(:site; rev=true)]).id
+    subset = view(df, [4096; 8:13:4080; 4096], :)
+    @test (@dplyr subset arrange(site, desc(day))).id == sort(subset, [:site, order(:day; rev=true)]).id
     @test df.id == id
 
     df.site = string.(id)  # High cardinality: fall back without partially permuting rows.

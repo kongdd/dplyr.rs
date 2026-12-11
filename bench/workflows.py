@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare first execution of two real-data workflows, excluding package and data loading."""
+"""Compare real-data workflows, excluding package and data loading."""
 import argparse
 import csv
 import math
@@ -11,32 +11,44 @@ from statistics import median
 
 from run import ENV, HERE, JULIA, once, output
 
+EXAMPLES = {"species": "starwars", "hurricanes": "storms", "annual_peaks": "storms"}
+HOLDOUT = ("flight_delays", "flight_peaks")
+TEXT = {"carrier", "origin", "species", "name", "sex"}
 
 
 def result(cmd, path):
     header, *rows = csv.reader(output(cmd, "verify", path).splitlines(), delimiter="\t")
-    keys = 1 if path.stem == "airquality" else 2
-    if keys == 1:
-        return header, [(float(row[0]), *map(float, row[1:])) for row in rows]
-    return header, [(*row[:keys], *map(float, row[keys:])) for row in rows]
+
+    def cell(name, value):
+        if value in ("missing", "NA"):
+            return None
+        return value if name in TEXT else float(value)
+
+    assert all(len(row) == len(header) for row in rows), header
+    return header, [tuple(map(cell, header, row)) for row in rows]
 
 
-def measure(workload, path, reps, label=None):
+def measure(workload, path, reps, label=None, baseline=None):
     label = label or workload
     r = ["Rscript", "--vanilla", HERE / "workflows.R", workload]
     julia = [*JULIA, HERE / "workflows.jl"]
     commands = [r, [*julia, "tidier", workload], [*julia, "dplyr", workload]]
     names = ["R dplyr", "TidierData.jl", "dplyr.jl"]
+    if baseline:
+        commands.append([*JULIA, f"--project={baseline}", HERE / "workflows.jl", "dplyr", workload])
+        names.append("dplyr.jl (baseline)")
     header, expected = result(r, path)
     for name, cmd in zip(names[1:], commands[1:]):
         got_header, got = result(cmd, path)
         assert got_header == header and len(got) == len(expected), (workload, name, got_header)
         for a, b in zip(got, expected):
             assert len(a) == len(b) and all(
-                x == y if isinstance(x, str) else math.isclose(x, y, rel_tol=1e-13)
+                x == y or (isinstance(x, float) and isinstance(y, float) and math.isclose(x, y, rel_tol=1e-13))
                 for x, y in zip(a, b)
             ), (workload, name, a, b)
-    print(f"{label}: {len(expected)} groups; values and order match.", flush=True)
+    print(f"{label}: {len(expected)} rows; values and order match.", flush=True)
+    if not reps:
+        return
     results = [[] for _ in commands]
     for rep in range(reps):
         for i in range(len(commands)):
@@ -62,29 +74,48 @@ def scale_flights(source, destination, copies):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", choices=("all", "flights", "mutate"), default="all")
+    parser.add_argument("--case", choices=("all", "flights", "mutate", "examples", *EXAMPLES,
+                                           "holdout", *HOLDOUT, "pbc"), default="all")
     parser.add_argument("--reps", type=int, default=7)
     parser.add_argument("--flight-copies", type=int, nargs="+", default=[1])
-    parser.add_argument("--fixtures", type=Path, help="use existing airquality.csv and flights.csv")
+    parser.add_argument("--fixtures", type=Path, help="directory containing the selected datasets as CSV")
+    parser.add_argument("--baseline-project", type=Path, help="also compare a previous Julia package environment")
+    parser.add_argument("--verify-only", action="store_true")
     args = parser.parse_args()
     if min(args.reps, *args.flight_copies) < 1:
         parser.error("reps and copy counts must be positive")
+    if args.baseline_project and not (args.baseline_project / "Project.toml").is_file():
+        parser.error("baseline project must contain Project.toml")
+    reps = 0 if args.verify_only else args.reps
     with tempfile.TemporaryDirectory() as temp:
         scratch = Path(temp)
         fixtures = args.fixtures or scratch
         if args.fixtures is None:
-            subprocess.run(["Rscript", "--vanilla", HERE / "workflows.R", "prepare", fixtures],
+            if args.case == "pbc":
+                mode = "prepare_pbc"
+            else:
+                mode = "prepare_examples" if args.case in ("examples", *EXAMPLES) else "prepare"
+            subprocess.run(["Rscript", "--vanilla", HERE / "workflows.R", mode, fixtures],
                            check=True, env=ENV)
-        print("| 数据 | 实现 | 首次执行（ms） | 稳定执行（ms） | 进程峰值 RSS（MiB） |", flush=True)
+        if reps:
+            print("| 数据 | 实现 | 首次执行（ms） | 稳定执行（ms） | 进程峰值 RSS（MiB） |", flush=True)
+        if args.case == "pbc":
+            measure("pbc", fixtures, reps, baseline=args.baseline_project)
         if args.case == "all":
-            measure("airquality", fixtures / "airquality.csv", args.reps)
+            measure("airquality", fixtures / "airquality.csv", reps, baseline=args.baseline_project)
         flights = fixtures / "flights.csv"
-        if args.case != "mutate":
+        for case, dataset in EXAMPLES.items():
+            if args.case in ("all", "examples", case):
+                measure(case, fixtures / f"{dataset}.csv", reps, baseline=args.baseline_project)
+        if args.case in ("all", "flights"):
             for copies in args.flight_copies:
                 path = flights
                 if copies != 1:
                     path = scratch / f"flights-{copies}.csv"
                     scale_flights(flights, path, copies)
-                measure("flights", path, args.reps, f"flights ×{copies}")
+                measure("flights", path, reps, f"flights ×{copies}", args.baseline_project)
         if args.case == "mutate":
-            measure("mutate", flights, args.reps)
+            measure("mutate", flights, reps, baseline=args.baseline_project)
+        for case in HOLDOUT:
+            if args.case in ("holdout", case):
+                measure(case, flights, reps, baseline=args.baseline_project)

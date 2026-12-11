@@ -39,9 +39,50 @@ python3 bench/workflows.py --case mutate --reps 7
 
 </details>
 
+## dplyr 文档案例：组合查询
+
+以下查询独立于单动词基准，未纳入包预编译。直接使用 R dplyr 1.2.1 随包数据，不扩增行数；三方读同一份 CSV，逐行核对列名、缺失位置、数值和顺序，结果应为未分组表。
+
+- **物种身高**：改编自 [dplyr 分组教程](https://dplyr.tidyverse.org/articles/grouping.html)。在 `starwars` 的 87 个角色中，按物种计数并计算平均身高；忽略缺失身高，但保留未知物种，只报告至少两人的组。
+- **强飓风清单**：对 [`storms`](https://dplyr.tidyverse.org/reference/storms.html) 的 20,778 条观测，按年份和风暴名汇总最高风速与最低气压，筛选峰值至少 96 节的组，按年份、强度和名称排序。
+- **年度最强风暴**：沿用 [dplyr 双表操作](https://dplyr.tidyverse.org/articles/two-table.html)的思路。按年计算风速峰值，再连接回全部观测，保留达到峰值的风暴。重复观测去重，并列风暴全部保留。聚合和连接均在计时内。
+
+各格为首次 ms／稳定 ms／峰值 MiB。首次和峰值取 5 个新进程的中位数，稳定取同进程 41 次的中位数。末列是本轮改动前保存的工作树快照（基于 `794045e`，含当时未提交的优化），与当前版在同一轮交替计时，使用相同依赖与输入。现有聚合 ABI 不变；另增的 Rust 字符串编码入口在旧库上会自动回退。
+
+| 查询 | R dplyr | TidierData.jl | dplyr.jl | 本轮优化前 dplyr.jl |
+|---|---:|---:|---:|---:|
+| `species`（9 行） | 6.713 / 1.492 / 90.8 | 2824.558 / 0.095 / 462.5 | 81.414 / 0.047 / 360.4 | 82.714 / 0.048 / 359.2 |
+| `hurricanes`（140 行） | 9.700 / 3.314 / 92.3 | 3028.041 / 0.453 / 467.5 | 76.859 / 0.424 / 369.5 | 91.474 / 0.425 / 368.8 |
+| `annual_peaks`（57 行） | 8.752 / 2.486 / 93.8 | 3672.988 / 0.358 / 497.7 | 146.823 / 0.192 / 372.2 | 162.966 / 0.281 / 371.3 |
+
+本轮主要优化大表。原三项的稳定耗时仍低于两个对照；年度峰值少物化一张连接表，但其首次执行仍有编译开销。
+
+复测：`python3 bench/workflows.py --case examples --reps 5`；只核对结果用 `--verify-only`。对照旧版时可给单项查询加 `--baseline-project <旧版 bench 环境>`，旧版也须先通过相同的结果校验。
+
+## 航班大表回归
+
+两条航班查询在上一轮是留出查询，本轮用于定位大表热点，不再作为独立验收。输入为同一份 336,776 行 `flights.csv`。`flight_delays` 排除缺失延误，按机场和航司汇总，筛选后排序；`flight_peaks` 将机场最大延误回连，按原始行序保留所有并列航班。三方逐行一致。与上表同轮次、同口径（首次 ms／稳定 ms／峰值 MiB）：
+
+| 查询 | R dplyr | TidierData.jl | dplyr.jl | 本轮优化前 dplyr.jl |
+|---|---:|---:|---:|---:|
+| `flight_delays`（23 行） | 16.927 / 9.145 / 141.5 | 3266.724 / 9.633 / 548.2 | 109.252 / 8.089 / 443.4 | 400.762 / 17.929 / 463.4 |
+| `flight_peaks`（3 行） | 37.984 / 15.569 / 147.8 | 3492.777 / 17.093 / 579.2 | 84.687 / 9.151 / 429.9 | 277.384 / 16.815 / 462.0 |
+
+首次耗时分别下降 73% 和 69%，仍慢于 R。稳定耗时分别下降 55% 和 46%，本轮均低于 R 和 TidierData.jl。主要改动是复用筛选器的编译结果、短字符串键直接编码，以及在右键唯一时先筛选再物化连接结果。
+
+## 独立验收：PBC 随访
+
+未用本案例调优。`survival::pbcseq` 有 1,945 次访视，`pbc` 有 418 位患者；排除入组日及胆固醇或血小板缺失的访视，再按患者关联基线表，分期、分性别汇总次数与平均胆固醇。三方均保留 837 次访视，得到相同的 8 组及行序。计时口径与航班相同。
+
+| 查询 | R dplyr | TidierData.jl | dplyr.jl | 本轮优化前 dplyr.jl |
+|---|---:|---:|---:|---:|
+| `pbc` | 8.123 / 1.890 / 91.5 | 4119.323 / 0.208 / 488.2 | 170.305 / 0.135 / 373.0 | 347.260 / 0.137 / 389.4 |
+
 ## 表操作：10 万行三方对照
 
-![First and repeated execution times on 100,000 rows, in milliseconds. Each panel has its own log scale. Red boxes mark dplyr.jl times at least 10× R dplyr time on first execution, or slower than either R dplyr or TidierData.jl on repeated execution.](verbs.svg)
+![三方首次和稳定耗时（ms，对数轴）：虚线左侧为 11 项单动词，右侧为 3 项真实数据组合查询。](verbs.svg)
+
+虚线左侧沿用原 10 万行基准，右侧为本轮[文档案例实测](#dplyr-文档案例组合查询)。两类数据规模不同，不宜横向比较不同任务的耗时。
 
 [Full-size chart](verbs.svg) · [Plot script](plot_verbs.R) (`Rscript bench/plot_verbs.R` from the repository root)
 
@@ -67,9 +108,9 @@ python3 bench/workflows.py --case mutate --reps 7
 
 ## 汇总、排序与列移动：执行路径
 
-单表 `summarize` 复用同一规约计划。普通 `Int64` 列可直接求极值；对求和与均值，只有能保证中间和可用 `Float64` 精确表示时才走整数快路径。浮点列、可缺失列及存在精度风险的整数仍用原规约，避免改变结果。
+无分组 `summarize` 在共享执行器按规约计划选路，单动词和组合查询使用相同规则。普通及定步长视图中的 `Int64` 列可直接求极值；对求和与均值，只有能保证中间和可用 `Float64` 精确表示时才走整数快路径。浮点列、可缺失列及存在精度风险的整数仍用原规约，避免改变结果。
 
-`arrange` 对值域紧凑的整数键作稳定计数排序。混排重复字符串时，先按字典序给不同标签编号，再使用同一排序路径；标签过多或键含缺失值时不强制编码。一般内置类型只在前序键并列的行中比较下一键，自定义类型保留原比较逻辑。`relocate` 只解析一次字面列名，再按输入表的列号排出目标顺序，一次复制所有列，不与输入共享列。宽表对照（16 行、512 列，移动每四列中的一列）中，稳定耗时由 114.7 降至 71.8 µs，单次分配由 211 降至 154 kB。窄而长的表主要耗时在列复制，不能按此比例外推。
+`arrange` 在间接索引的行视图上只收集排序键，避免每次比较都回查父表；不复制整张输入表来排序。对值域紧凑的整数键作稳定计数排序。混排重复字符串时，先按字典序给不同标签编号，再使用同一排序路径；标签过多或键含缺失值时不强制编码。一般内置类型只在前序键并列的行中比较下一键，自定义类型保留原比较逻辑。`relocate` 只解析一次字面列名，再按输入表的列号排出目标顺序，一次复制所有列，不与输入共享列。宽表对照（16 行、512 列，移动每四列中的一列）中，稳定耗时由 114.7 降至 71.8 µs，单次分配由 211 降至 154 kB。窄而长的表主要耗时在列复制，不能按此比例外推。
 
 下表为另外三条未预编译的查询（首次／稳定，ms）。设置同上；列名、数值和行序均与另两方一致。
 
@@ -128,12 +169,14 @@ python3 bench/workflows.py --case mutate --reps 7
 | | TidierData.jl | 2384.2 | 1849.9 | 6.3 | 506.4 |
 | | dplyr.jl | 430.2 | 32.0 | 15.0 | 392.5 |
 | | dplyr.jl + `group_key` | 431.7 | 33.1 | 7.7 | 392.5 |
-| 10 万组，乱序 | R dplyr | 633.1 | 421.1 | 406.9 | 232.1 |
-| | TidierData.jl | 2428.5 | 1862.2 | 16.4 | 506.2 |
-| | dplyr.jl | 500.6 | 88.9 | 56.7 | 410.2 |
-| | dplyr.jl + `group_key` | 509.5 | 91.4 | 14.4 | 410.4 |
+| 10 万组，乱序 | R dplyr | 626.6 | 419.5 | 412.3 | 232.2 |
+| | TidierData.jl | 2396.2 | 1844.4 | 16.2 | 504.3 |
+| | dplyr.jl（Rust 编码） | 509.2 | 75.9 | 36.2 | 434.4 |
+| | dplyr.jl（下沉前，Julia 编码） | 516.7 | 80.9 | 40.5 | 423.9 |
+| | dplyr.jl（本轮优化前） | 518.6 | 87.3 | 49.1 | 421.6 |
+| | dplyr.jl + `group_key` | 504.0 | 74.6 | 14.5 | 434.7 |
 
-200 组时，稳定查询有序以 R 最快、乱序以 TidierData 最快；10 万组时，普通 dplyr.jl 单次脚本最快，复用键后稳定查询与 TidierData 接近。两种乱序输入中 TidierData 的输出行序与 R 不同，按键核对后的计数、总和完全相同。TidierData 另行排序的成本不在表内。
+本轮仅复测百万行、10 万个乱序键。将建字典、不同键排序和逐行编号移入 Rust 后，**完整查询**相对已优化的 Julia 编码由 80.9 / 40.5 ms 降至 **75.9 / 36.2 ms**（首次／稳定），峰值 RSS 增加 10.5 MiB；这才是下沉本身的净收益。仍不能把预先编码后的 14.5 ms 当作普通字符串的成绩。200 组两项沿用旧测量。两种乱序输入中 TidierData 的输出行序与 R 不同，按键核对后的计数、总和完全相同；额外排序的成本不在表内。
 
 <details>
 <summary>开发记录：改用管道语法前的 dplyr.jl 优化对照</summary>
@@ -194,11 +237,72 @@ Apple M5 Max，单线程，100 万行、200 组，7 次中位数。R 4.6.2（dpl
 
 ## 复现
 
-从仓库根目录运行（R 需安装 `dplyr`，基准环境需要 Julia ≥ 1.11、Python 3、macOS 或 Linux）：
+### 从干净环境复现 `verbs.svg`
+
+从**包含本图和对应脚本的仓库根目录**运行以下 Bash 命令。仅检出 `794045e` 没有这三项新案例；交接未提交的工作区时，须一并交接改动。图左是原 11 个合成数据单动词，图右才是本轮 3 条真实工作流；`bench/run.py` 不是本图的入口。
+
+**1. 准备环境。** macOS 或 Linux，`PATH` 中需有 `cargo`、`rustc`、`julia`、`Rscript`、`python3`（Python 只用标准库）。参照环境为 Apple M5 Max、Julia 1.13.4、DataFrames 1.8.3、TidierData 0.17.2、R dplyr 1.2.1。不要使用自定义 Julia 系统镜像，不要更新 `bench/Manifest.toml`。在空闲机器上顺序运行；驱动已将 Julia、Polars 和 BLAS 等限制为单线程。
+
+```bash
+set -euo pipefail
+out=$(mktemp -d); echo "基准输出：$out"
+# 若 R 包在非默认库，先 export R_LIBS=/实际库目录；驱动调用 Rscript --vanilla。
+# 空 R 库可先执行（需要联网及可写的 R 包库）：
+# Rscript --vanilla -e 'options(repos=c(CRAN="https://cloud.r-project.org")); install.packages(c("remotes","ggplot2","scales","xml2","svglite")); remotes::install_version("dplyr", "1.2.1", upgrade="never")'
+Rscript --vanilla -e 'for (p in c("dplyr","ggplot2","scales","xml2","svglite")) print(packageVersion(p)); stopifnot(packageVersion("dplyr") == "1.2.1")'
+unset DPLYR_JL_LIBRARY  # 避免误用其他检出的原生库
+julia julia/deps/build.jl
+julia --startup-file=no --project=bench -e 'using Pkg; Pkg.instantiate()'
+julia --startup-file=no --project=bench -e 'using dplyr; println(pathof(dplyr))'  # 应为本仓库 julia/src/dplyr.jl
+{ git rev-parse HEAD; git status --short; uname -sm; julia --version; Rscript --version; rustc --version; python3 --version; } > "$out/environment.txt" 2>&1
+```
+
+**2. 先验结果，再测图右。** 输入取自 `dplyr::starwars`（87 行）和 `dplyr::storms`（20,778 行），无需下载航班数据。三方使用同一份 CSV；查询定义分别在 `workflows.R` 和 `workflows.jl`。首次为 5 个新进程的查询耗时中位数，稳定为同一进程 41 次的中位数；不含读表和包加载。
+
+```bash
+mkdir "$out/data"
+Rscript --vanilla bench/workflows.R prepare_examples "$out/data"
+python3 bench/workflows.py --fixtures "$out/data" --case examples --verify-only
+python3 bench/workflows.py --fixtures "$out/data" --case examples --reps 5 | tee "$out/workflows.log"
+```
+
+应依次得到 `species: 9`、`hurricanes: 140`、`annual_peaks: 57` 行，列名、行序、缺失值和数值与 R 对齐。校验失败先排查，不用该轮耗时。要测单项，将 `examples` 换成案例名。
+
+航班回归和 PBC 独立验收单列，不计入图右。航班沿用 `--case holdout` 参数；使用已有 `flights.csv` 时，将 `--fixtures` 指向其目录，否则由驱动准备固定版本的 `nycflights13` 数据。PBC 数据来自 R 的 `survival` 包，无需下载航班数据。
+
+```bash
+python3 bench/workflows.py --case holdout --fixtures "$out/data" --reps 5  # 该目录须已有 flights.csv
+python3 bench/workflows.py --case pbc --reps 5
+```
+
+**3. 复测图左（只测新案例可跳过）。** 固定种子、10 万行，每项先校验再取 3 次首次与 21 次稳定执行的中位数。不要用 `--case all` 代替下列清单，它还会运行图外案例。
+
+```bash
+for verb in mutate across select summarize rename arrange relocate count group_by left_join bind_rows; do
+  python3 bench/verbs.py --case "$verb" --rows 100000 --reps 3 --warm-reps 21
+done | tee "$out/verbs.log"
+```
+
+**4. 与历史版本对照（可选）。** 下例取 `f3b7493`，不是上表的工作树快照；沿用当前驱动、锁定依赖和输入，仅替换 Julia 包源码。旧版本仅使用 `dj_run`、`dj_free_error`，其 ABI 未变，可共用第 1 步构建的库；旧代码不会调用新增的 `dj_rank_strings`。比较其他版本时须重新确认兼容性。物种查询在该旧版不支持，不计时。
+
+```bash
+ref="$out/reference"; mkdir -p "$ref/bench"
+git archive f3b7493 julia | tar -x -C "$ref"
+cp bench/{Project,Manifest}.toml "$ref/bench/"  # Manifest 以 ../julia 定位待测包
+cp julia/deps/libdplyr_jl.* "$ref/julia/deps/"
+for case in hurricanes annual_peaks; do
+  python3 bench/workflows.py --case "$case" --fixtures "$out/data" --reps 5 \
+    --baseline-project "$ref/bench"
+done | tee "$out/baseline.log"
+```
+
+**5. 更新图。** 将日志中的首次 ms／稳定 ms／进程峰值 MiB 填回本页对应表格，保留未复测项，并注明样本数或环境变化。`Rscript --vanilla bench/plot_verbs.R` 从这两张表生成 `bench/verbs.svg`，**不会运行基准**。检查图中 11＋3 项和两个面板，再运行 `git diff --check`。复现要求语义和计时边界一致，不要求毫秒数完全相同。
+
+### 其他基准：数值、字符串与系统镜像
+
+完成上述环境准备后运行：
 
 ```sh
-julia julia/deps/build.jl
-julia --project=bench -e 'using Pkg; Pkg.instantiate()'
 python3 bench/run.py --rows 1000000 --reps 7
 for layout in ordered shuffled high; do
   python3 bench/run.py --keys "$layout" --rows 1000000 --reps 7

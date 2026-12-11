@@ -90,7 +90,7 @@ end
 
 function _before_mutate(df, op, col, value)
     x = df[!, col]
-    Base.nonmissingtype(eltype(x)) in (Int64, Float64) || throw(ArgumentError("expected numeric filter column: $col"))
+    Base.nonmissingtype(eltype(x)) <: Real || throw(ArgumentError("expected numeric filter column: $col"))
     # Ordered comparisons and equality already reject NaN. Keep exact mixed-type comparisons.
     if x isa Vector{Float64} && op !== (!=) && Float64(value) == value
         return view(df, findall(Base.Fix2(op, Float64(value)), x), :)

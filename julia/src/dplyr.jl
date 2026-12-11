@@ -1,7 +1,7 @@
 module dplyr
 
 using DataFrames: AbstractDataFrame, DataFrame, Not, groupby, groupindices, nrow, select!, transform!
-using Libdl: dlext, dlopen, dlsym
+using Libdl: dlext, dlopen, dlsym, dlsym_e
 using PrecompileTools: @compile_workload
 
 export @dplyr, group_key
@@ -42,6 +42,7 @@ include("nest.jl")
 
 const runptr = Ref{Ptr{Cvoid}}(C_NULL)
 const freeptr = Ref{Ptr{Cvoid}}(C_NULL)
+const rankptr = Ref{Ptr{Cvoid}}(C_NULL)
 
 function __init__()
     path = get(ENV, "DPLYR_JL_LIBRARY", joinpath(@__DIR__, "..", "deps", "libdplyr_jl.$dlext"))
@@ -49,6 +50,7 @@ function __init__()
     lib = dlopen(path)
     runptr[] = dlsym(lib, :dj_run)
     freeptr[] = dlsym(lib, :dj_free_error)
+    rankptr[] = dlsym_e(lib, :dj_rank_strings)  # Older bundles can still use Julia ranks.
 end
 
 function numeric(v, ::Type{T}, roots, kind) where T
@@ -70,11 +72,30 @@ function numeric(v, ::Type{T}, roots, kind) where T
     Input(pointer(values), valid, kind)
 end
 
-# Use lexical ranks so Rust can sort groups without borrowing UTF-8 buffers.
-function string_ranks(v::AbstractVector{T}) where T
+# Private ABI: Julia owns every string; Rust only borrows its bytes during this call.
+struct KeySpan
+    data::Ptr{UInt8}
+    len::Csize_t
+end
+
+function native_string_ranks(v::Vector{String}, codes::Vector{Int64})
+    length(codes) == length(v) || throw(DimensionMismatch("expected one rank per string"))
+    entry = rankptr[]
+    entry != C_NULL || error("native string ranking is unavailable; rebuild the dplyr library")
+    reps = Vector{Int}(undef, length(v))
+    count = GC.@preserve v begin
+        spans = map(s -> KeySpan(pointer(s), ncodeunits(s)), v)
+        ccall(entry, Csize_t, (Ptr{KeySpan}, Csize_t, Ptr{Int64}, Ptr{Csize_t}),
+              spans, length(v), codes, reps)
+    end
+    count <= length(reps) || error("native string ranking failed")
+    codes, v[resize!(reps, Int(count))]
+end
+
+# Return lexical ranks so the native group order matches Julia's.
+function string_ranks(v::AbstractVector{T}, codes=Vector{Int64}(undef, length(v))) where T
     if issorted(v)
         levels = T[]
-        codes = Vector{Int64}(undef, length(v))
         for (i, s) in enumerate(v)
             (isempty(levels) || !isequal(s, last(levels))) && push!(levels, s)
             codes[i] = length(levels)
@@ -82,26 +103,78 @@ function string_ranks(v::AbstractVector{T}) where T
         return codes, levels
     end
 
-    codes = Vector{Int64}(undef, length(v))
-    rank_keys!(codes, v, eachindex(v))
+    runs = has_key_runs(v)
+    if v isa Vector{String} && length(v) >= 16384 && !runs && rankptr[] != C_NULL
+        return native_string_ranks(v, codes)
+    end
+    rank_keys!(codes, v, eachindex(v), nothing, runs; pack_levels=T === String)
 end
 
-# Hash candidate rows once; after sorting the distinct keys, remap integers only.
-function rank_keys!(codes, v::AbstractVector{T}, rows, maxlevels=nothing) where T
-    ids = Dict{T,Int64}()
-    for i in rows
-        codes[i] = get!(ids, v[i], length(ids) + 1)
-        !isnothing(maxlevels) && length(ids) > maxlevels && return nothing
+# Sample adjacent pairs across the column to keep random keys on the hash-only path.
+function has_key_runs(v)
+    stride = length(v) ÷ 8
+    stride >= 8 || return false
+    start = firstindex(v)
+    repeats = 0
+    for i in start:stride:(start + 7stride)
+        repeats += v[i] === v[i + 1]
     end
-    levels = sort!(collect(keys(ids)))
-    rank = Vector{Int64}(undef, length(levels))
-    for (i, s) in enumerate(levels)
-        rank[ids[s]] = i
+    repeats >= 4
+end
+
+# Hash keys before sorting the distinct levels; then remap integers only.
+function rank_keys!(codes, v::AbstractVector{T}, rows, maxlevels=nothing, reuse_runs=false; pack_levels=false) where T
+    ids = Dict{T,Int64}()
+    prev, id = nothing, 0
+    for i in rows
+        s = v[i]
+        if !reuse_runs || id == 0 || s !== prev
+            id = get!(ids, s, length(ids) + 1)
+            !isnothing(maxlevels) && length(ids) > maxlevels && return nothing
+            prev = s
+        end
+        codes[i] = id
+    end
+    rank = Vector{Int64}(undef, length(ids))
+    levels = pack_levels ? packed_levels!(rank, ids) : nothing
+    if isnothing(levels)
+        levels = sort!(collect(keys(ids)))
+        for (i, s) in enumerate(levels)
+            rank[ids[s]] = i
+        end
     end
     for i in rows
         codes[i] = rank[codes[i]]
     end
     codes, levels
+end
+
+# Sort the distinct keys as integers, carrying their IDs to avoid a second hash lookup.
+function packed_levels!(rank, ids::Dict{String,Int64})
+    n = length(ids)
+    id_mask = 0x0fffffff
+    1024 <= n <= id_mask && all(s -> ncodeunits(s) <= 12, keys(ids)) || return nothing
+
+    levels = Vector{String}(undef, n)
+    order = Vector{UInt128}(undef, n)
+    @inbounds for (s, id) in ids
+        levels[id] = s
+        w = ncodeunits(s)
+        # 12 big-endian bytes, then length (distinguishes trailing NULs), then ID.
+        key = (UInt128(w) << 28) | UInt128(id)
+        for j in 1:w
+            key |= UInt128(codeunit(s, j)) << (128 - 8j)
+        end
+        order[id] = key
+    end
+    sort!(order)
+    sorted = similar(levels)
+    @inbounds for (i, key) in enumerate(order)
+        id = Int(key & id_mask)
+        rank[id] = i
+        sorted[i] = levels[id]
+    end
+    sorted
 end
 
 struct GroupKey{T} <: AbstractVector{T}
@@ -168,20 +241,26 @@ end
 restore_keys(levels, raw) = levels[raw]
 restore_keys(::PackedKeys, raw) = unpack_key.(raw)
 
+function native_keys(v, rows)
+    if isnothing(rows)
+        # Short UTF-8 keys go straight to Rust without hashing or sorting a dictionary.
+        if v isa Vector{String} && length(v) >= 4096 && ncodeunits(first(v)) <= 7
+            codes = Vector{Int64}(undef, length(v))
+            pack_keys!(codes, v, eachindex(v)) && return codes, PackedKeys()
+            return string_ranks(v, codes)  # Reuse the buffer if a later key is too long.
+        end
+        return string_ranks(v)
+    end
+    v isa GroupKey && return string_ranks(v)
+    codes = zeros(Int64, length(v))  # Rows skipped before the native filter retain code zero.
+    v isa Vector{String} && pack_keys!(codes, v, rows) && return codes, PackedKeys()
+    rank_keys!(codes, v, rows)
+end
+
 function prepare(v, key_only, roots, candidates=nothing)
     T = Base.nonmissingtype(eltype(v))
     if T === String && key_only
-        # Code 0 is never a level. Rust still performs the complete filter.
-        codes, levels = if isnothing(candidates) || v isa GroupKey
-            string_ranks(v)
-        else
-            codes = zeros(Int64, length(v))
-            if v isa Vector{String} && pack_keys!(codes, v, candidates)
-                codes, PackedKeys()
-            else
-                rank_keys!(codes, v, candidates)
-            end
-        end
+        codes, levels = native_keys(v, candidates)
         return numeric(codes, Int64, roots, 1), levels
     end
     T === Int64 && return numeric(v, T, roots, 1), nothing
@@ -220,7 +299,7 @@ function receive(ctx, i, kind, data, n, valid, offset)::Cint
     end
 end
 
-function _run(df::AbstractDataFrame, names, steps, outputs)
+function run_native(df::AbstractDataFrame, names, steps, outputs)
     inputs = Input[]
     roots = Any[]
     out = Output(Vector{AbstractVector}(undef, length(outputs)), Any[nothing for _ in outputs], nothing)

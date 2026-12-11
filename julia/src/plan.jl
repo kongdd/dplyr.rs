@@ -15,7 +15,10 @@ end
 
 function filter_parts(call)
     length(call.args) == 2 || return nothing
-    cond = call.args[2]
+    literal_filter_parts(call.args[2])
+end
+
+function literal_filter_parts(cond)
     Meta.isexpr(cond, :call, 3) || return nothing
     op, x, value = cond.args
     k = findfirst(==(op), comparisons)
@@ -201,23 +204,12 @@ end
 function expand_query(df, block)
     calls = query_calls(block)
     isempty(calls) && throw(ArgumentError("expected a table verb"))
-    # Don't build both grouped and native plans when there is nothing to fuse.
-    if (length(calls) == 1 && !is_call(calls[1], :summarise) && !is_call(calls[1], :summarize)) ||
-       all(c -> is_call(c, :mutate), calls)
-        return table_query(esc(df), calls)
-    end
     if any(c -> is_call(c, :summarize), calls)
         calls = [is_call(c, :summarize) ? Expr(:call, :summarise, c.args[2:end]...) : c for c in calls]
         block = Expr(:block, calls...)
     end
-    if length(calls) == 1
-        try
-            summary = plan(calls[1])
-            # `by` is a local grouping option, not a summary output.
-            :by in summary.outputs || return :(single_summary($(esc(df)), $(QuoteNode(summary))))
-        catch err
-            err isa ArgumentError || rethrow()
-        end
+    # Don't build both grouped and native plans when there is nothing to fuse.
+    if length(calls) == 1 || all(c -> is_call(c, :mutate), calls)
         return table_query(esc(df), calls)
     end
     any(has_local_by, calls) && return table_query(esc(df), calls)

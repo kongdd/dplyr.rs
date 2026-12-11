@@ -92,11 +92,11 @@ function column_binding!(bindings, name)
     bindings[name] = f
 end
 
-function column_program(body, inputs, fallback)
+function column_program(body, inputs, fallback, kernel=nothing)
     bindings = Dict{Symbol,Any}()
     root = column_operand(body, inputs, bindings)
     root isa ColumnCall || return fallback
-    program = QuoteNode(ColumnProgram(root))
+    program = QuoteNode(isnothing(kernel) ? ColumnProgram(root) : kernel)
     isempty(bindings) && return program
     # Only constant caller bindings can be baked into a program. A captured
     # local may change between mutations or groups, even if its value matches now.

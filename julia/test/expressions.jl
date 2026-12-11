@@ -58,6 +58,95 @@ end
     @test calls == [3]
 end
 
+struct FilterRank <: Real
+    rank::Int
+end
+
+Base.:(==)(x::FilterRank, y::FilterRank) = x.rank == y.rank ? missing : x.rank > y.rank
+
+@testset "column-to-column filters" begin
+    k = Int64(1) << 53
+    df = DataFrame(id=1:7, g=["a", "b", "a", "b", "a", "b", "a"],
+                   x=Union{Missing,Int64}[1, k + 1, 3, missing, 4, 5, 6],
+                   y=Union{Missing,Float64}[1, k, 4, 0, NaN, missing, Inf])
+    @test (@dplyr df filter(x == y)).id == [1]
+    @test (@dplyr df filter(x != y)).id == [2, 3, 7]
+    @test (@dplyr df filter(x < y)).id == [3, 7]
+    @test (@dplyr df filter(x <= y)).id == [1, 3, 7]
+    @test (@dplyr df filter(x > y)).id == [2]
+    @test (@dplyr df filter(x >= y)).id == [1, 2]
+    @test (@dplyr df filter(y != x)).id == [2, 3, 7]
+    @test (@dplyr df filter(y == y)).id == [1, 2, 3, 4, 7]
+    @test (@dplyr df filter(x > 9007199254740992.0, y != 0)).id == [2]
+    @test (@dplyr df filter(x > 0, y != 0, x < 7)).id == [1, 3, 7]
+    let (>) = (x, k) -> x < k
+        @test isequal((@dplyr df filter(x > 4, y != 0)).id, [1, 3])
+    end
+    @test isequal((@dplyr df[1:0, :] filter(x == y)), df[1:0, :])
+
+    floats = DataFrame(x=[0.0, NaN, 2.0], y=[-0.0, 2.0, NaN])
+    @test (@dplyr floats filter(x == y)) == floats[1:1, :]
+    @test isempty(@dplyr floats filter(x != y))
+    @test (@dplyr df filter(y == NaN)).id == Int[]
+    let (==) = (x, y) -> x > y
+        @test isequal((@dplyr df filter(x == y)).id, [2])
+    end
+    let (==) = (x, y) -> 1
+        @test_throws ArgumentError @dplyr df filter(x == y)
+    end
+    ranks = DataFrame(x=FilterRank.([1, 2, 3]), y=FilterRank.([1, 3, 2]), id=1:3)
+    @test (@dplyr ranks filter(x == y)).id == [3]
+
+    grouped = @dplyr df |> group_by(g; drop=false) |> filter(x != y)
+    @test groupcols(grouped) == [:g]
+    @test !dplyr.drop_policy(grouped)
+    @test parent(grouped).id == [2, 3, 7]
+    @test (@dplyr df filter(x != y; by=g)).id == [2, 3, 7]
+    let (==) = (x, y) -> false
+        first_group(x, y) = ((==) = (x, y) -> false; true)
+        (==) = first_group
+        @test isequal(parent(@dplyr df |> group_by(g) |> filter(x == y)).id, [1, 3, 7])
+    end
+end
+
+@testset "unary predicate filters" begin
+    df = DataFrame(id=1:7, g=["b", "b", "a", "b", "a", "a", "b"],
+                   x=Union{Missing,Float64}[missing, NaN, -Inf, 0.0, 1.0, Inf, NaN])
+    @test (@dplyr df filter(ismissing(x))).id == [1]
+    @test (@dplyr df filter(!ismissing(x))).id == [2, 3, 4, 5, 6, 7]
+    @test (@dplyr df filter(isnan(x))).id == [2, 7]
+    @test (@dplyr df filter(!isnan(x))).id == [3, 4, 5, 6]
+    @test (@dplyr df filter(isfinite(x))).id == [4, 5]
+    @test (@dplyr df filter(!isfinite(x))).id == [2, 3, 6, 7]
+    @test (@dplyr df filter(isinf(x))).id == [3, 6]
+    @test (@dplyr df filter(!isinf(x))).id == [2, 4, 5, 7]
+    @test isempty(@dplyr df[1:0, :] filter(!isnan(x)))
+    @test (@dplyr view(df, [6, 1, 5, 2], :) filter(!isnan(x))).id == [6, 5]
+    @test (@dplyr df filter(!isnan(x), !isinf(x))).id == [4, 5]
+    @test (@dplyr df filter(!isnan(x); by=g)).id == [3, 4, 5, 6]
+
+    metadata!(df, "source", "test"; style=:note)
+    colmetadata!(df, :x, "units", "kg"; style=:note)
+    filtered = @dplyr df filter(isfinite(x))
+    @test metadata(filtered, "source") == "test"
+    @test colmetadata(filtered, :x, "units") == "kg"
+    filtered.x[1] = 2.0
+    @test df.x[4] == 0.0
+    grouped = @dplyr df |> group_by(g; drop=false) |> filter(!isnan(x))
+    @test groupcols(grouped) == [:g]
+    @test !dplyr.drop_policy(grouped)
+    @test parent(grouped).id == [3, 4, 5, 6]
+
+    let isnan = ismissing
+        @test (@dplyr df filter(!isnan(x))).id == [2, 3, 4, 5, 6, 7]
+    end
+    let (!) = identity
+        @test (@dplyr df filter(!isnan(x))).id == [2, 7]
+    end
+    text = DataFrame(x=["a", missing, "b"])
+    @test (@dplyr text filter(!ismissing(x))).x == ["a", "b"]
+end
+
 @testset "column expressions" begin
     df = DataFrame(g=["b", "a", "b", "a", "b"], x=[1, 2, 3, 4, missing], y=[10, 20, 30, 40, 50])
     sums = @dplyr mutate(df, total=x + y, twice=x + x)

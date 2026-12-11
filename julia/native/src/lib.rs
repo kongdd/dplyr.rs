@@ -4,6 +4,8 @@ use polars::prelude::*;
 use std::ffi::{c_char, c_void, CString};
 use std::{panic, ptr, slice};
 
+mod rank;
+
 #[repr(C)]
 struct Input {
     data: *const c_void,

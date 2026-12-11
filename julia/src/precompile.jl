@@ -3,11 +3,14 @@
     macroexpand(@__MODULE__, :(@dplyr summarize(df; m = mean(a), s = sum(b, na_rm = true), n = n())))
     df = DataFrame(a=[1, 2], b=[3, 4])
     p = plan(:(summarise(m = mean(a), s = sum(b), n = n())))
-    single_summary(df, p)
+    table_summary(df, p)
 end
 
 @compile_workload begin
-    DataFrame(label=["a", "b"], value=[1.0, 2.0])[[2, 1], :]
+    df = DataFrame(label=["a", "b"], value=[1.0, 2.0])
+    df[[2, 1], :]
+    # A row filter returns an indexed view, not a DataFrame.
+    arrange_table(view(df, [2, 1], :), ((:label, false),))
     order_expr(:table, :arrange, Any[:key])
     order_expr(:(view(table, :, :)), :arrange, Any[:key])
 end
@@ -15,7 +18,7 @@ end
 # Cache one column at a time, independent of names and the other sort keys.
 precompile(arrange_table, (DataFrame, ArrangeSpecs))
 precompile(arrange_table, (GroupedDataFrame{DataFrame}, ArrangeSpecs))
-for T in (Bool, Int32, Int, Float32, Float64, String, Symbol), K in (T, Union{Missing,T})
+for T in (Bool, Int32, UInt32, Int, Float32, Float64, String, Symbol), K in (T, Union{Missing,T})
     R = Vector{UnitRange{Int}}
     precompile(arrange_column!, (Vector{Int}, R, R, Vector{K}, Bool, Bool))
 end
@@ -27,12 +30,19 @@ end
 # Compile the schema-independent entry points at package installation, not on the first query.
 precompile(var"@dplyr", (LineNumberNode, Module, Expr))
 precompile(expression_mutation, (Symbol, Expr))
+precompile(filter_condition, (Expr,))
+precompile(unary_filter_parts, (Expr,))
+precompile(filter_rows, (DataFrame, Vector{Symbol}, Vector{Mutation}))
+for K in (Int, String), A in (Int, Float64), B in (Int, Float64)
+    precompile(join_filter_rows, (Vector{K}, Vector{K}, Vector{A}, Vector{B}))
+end
 precompile(row_mutation, (Symbol, Vector{Symbol}, Any, Module, Symbol))
 precompile(table_query, (Symbol, Vector{Any}))
 precompile(table_query, (Expr, Vector{Any}))
 precompile(plain_table, (GroupedDataFrame{DataFrame},))
 precompile(mutate_query, (Symbol, Vector{Any}, Int))
-precompile(_run, (DataFrame, Vector{Symbol}, Vector{Step}, Vector{Symbol}))
+precompile(run_native, (DataFrame, Vector{Symbol}, Vector{Step}, Vector{Symbol}))
+precompile(native_string_ranks, (Vector{String}, Vector{Int64}))
 # Compile the dynamically dispatched output copies without loading Rust or saving any pointers.
 for T in (Int64, Float64, UInt32)
     precompile(unpack, (Type{T}, Ptr{Cvoid}, Csize_t, Ptr{UInt8}, Csize_t, Nothing))

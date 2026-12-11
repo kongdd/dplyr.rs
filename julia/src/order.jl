@@ -67,6 +67,9 @@ function arrange_builtin(col)
     T === Missing || (T <: ArrangeBuiltin && isconcretetype(Base.nonmissingtype(T)))
 end
 
+# Gather an indirectly indexed sort key once, not on every comparison.
+arrange_values(col) = col isa SubArray && !(col isa StridedVector) && arrange_builtin(col) ? collect(col) : col
+
 @inline function arrange_key_less(a, b, descending)
     order_missing(a) && return false
     order_missing(b) && return true
@@ -138,11 +141,11 @@ Base.@nospecializeinfer function arrange_table(table, @nospecialize(specs::Arran
     columns = Tuple{AbstractVector,Bool}[]
     if by_group
         for name in group_keys(table)
-            push!(columns, (df[!, name], false))
+            push!(columns, (arrange_values(df[!, name]), false))
         end
     end
     for (name, descending) in specs
-        push!(columns, (df[!, name], descending))
+        push!(columns, (arrange_values(df[!, name]), descending))
     end
 
     rows = collect(1:nrow(df))

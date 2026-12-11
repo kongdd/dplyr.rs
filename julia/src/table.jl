@@ -21,7 +21,8 @@ function regroup(df, keys, drop)
     groupby(df, keys; sort=true)
 end
 
-regroup_like(df, table) = regroup(df, group_keys(table), drop_policy(table))
+regroup_like(df, ::AbstractDataFrame) = df
+regroup_like(df, table::GroupedDataFrame) = regroup(df, group_keys(table), drop_policy(table))
 
 function group_table(table, df, columns; add::Bool=false, drop::Bool=drop_policy(table))
     keys = add ? union(group_keys(table), columns) : columns
@@ -70,7 +71,24 @@ end
 function table_query(input, calls)
     table = gensym(:table)
     body = Expr(:block)
-    for call in calls
+    i = 1
+    while i <= length(calls)
+        call = calls[i]
+        i += 1
+        # Group directly in Rust, even between Julia verbs; unsupported summaries stay in Julia.
+        if is_call(call, :group_by) && i <= length(calls) && is_call(calls[i], :summarise) && !has_local_by(calls[i])
+            summary = try
+                native_query(:(plain_table($table)), Expr(:block, call, calls[i]))
+            catch err
+                err isa ArgumentError || rethrow()
+                nothing
+            end
+            if !isnothing(summary)
+                push!(body.args, :($table = $summary))
+                i += 1
+                continue
+            end
+        end
         Meta.isexpr(call, :call) || throw(ArgumentError("expected a table verb: $call"))
         verb, args = first(call.args), ordered_args(call)
         step = if has_local_by(call)
@@ -86,7 +104,13 @@ function table_query(input, calls)
         elseif verb === :distinct
             distinct_expr(table, args)
         elseif haskey(table_joins, verb)
-            join_expr(table, verb, args)
+            fused = verb === :inner_join && i <= length(calls) ? join_filter_expr(table, args, calls[i]) : nothing
+            if isnothing(fused)
+                join_expr(table, verb, args)
+            else
+                i += 1
+                fused
+            end
         elseif verb in (:bind_rows, :bind_cols)
             bind_expr(table, verb, args)
         elseif verb in (:slice, :slice_head, :slice_tail, :slice_sample)

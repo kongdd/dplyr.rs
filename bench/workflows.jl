@@ -11,20 +11,105 @@ end
 function read_fixture(path)
     open(path) do io
         names = split(readline(io), ',')
-        columns = AbstractVector[name in ("carrier", "origin") ? String[] : Float64[] for name in names]
+        column(name) = name == "species" ? Union{Missing,String}[] :
+                       name in ("height", "stage") ? Union{Missing,Int}[] :
+                       name in ("chol", "platelet") ? Union{Missing,Float64}[] :
+                       name in ("year", "wind", "pressure", "id", "day") ? Int[] :
+                       name in ("name", "carrier", "origin", "sex") ? String[] : Float64[]
+        columns = AbstractVector[column(name) for name in names]
         for line in eachline(io)
             for (v, s) in zip(columns, split(line, ','))
-                push!(v, v isa Vector{String} ? String(s) : s == "NA" ? NaN : parse(Float64, s))
+                T = Base.nonmissingtype(eltype(v))
+                value = s == "NA" ? (Missing <: eltype(v) ? missing : NaN) :
+                        T === String ? String(s) : parse(T, s)
+                push!(v, value)
             end
         end
         DataFrame(columns, Symbol.(names); copycols=false)
     end
 end
 
-d = read_fixture(path)
+if workload == "pbc"
+    d = read_fixture(joinpath(path, "pbcseq.csv"))
+    const patients = read_fixture(joinpath(path, "pbc.csv"))
+else
+    d = read_fixture(path)
+end
+workload == "flight_peaks" && (d.flight_row = axes(d, 1))
 center(x) = x .- mean(x)
 square(x) = x^2
-code = if engine == "dplyr" && workload == "airquality"
+code = if workload == "pbc"
+    engine == "dplyr" ? """@dplyr d |> filter(day > 0, !ismissing(chol), !ismissing(platelet)) |>
+        inner_join(patients, by=id) |> group_by(stage, sex) |>
+        summarise(visits = n(), average = mean(chol)) |> arrange(stage, sex)""" :
+        """@chain d begin
+            @filter(day > 0, !ismissing(chol), !ismissing(platelet))
+            @inner_join(patients, id)
+            @group_by(stage, sex)
+            @summarize(visits = n(), average = mean(chol))
+            @ungroup()
+            @arrange(stage, sex)
+        end"""
+elseif workload == "species"
+    engine == "dplyr" ? """@dplyr d |> group_by(species) |>
+        summarise(rows = n(), height = mean(height, na_rm = true)) |>
+        filter(rows > 1) |> arrange(desc(rows), species)""" :
+        """@chain d begin
+            @group_by(species)
+            @summarize(rows = n(), height = mean(skipmissing(height)))
+            @filter(rows > 1)
+            @arrange(desc(rows), species)
+        end"""
+elseif workload == "hurricanes"
+    engine == "dplyr" ? """@dplyr d |> group_by(year, name) |>
+        summarise(peak = maximum(wind), low = minimum(pressure)) |>
+        filter(peak >= 96) |> arrange(year, desc(peak), name)""" :
+        """@chain d begin
+            @group_by(year, name)
+            @summarize(peak = maximum(wind), low = minimum(pressure))
+            @ungroup()
+            @filter(peak >= 96)
+            @arrange(year, desc(peak), name)
+        end"""
+elseif workload == "annual_peaks"
+    engine == "dplyr" ? """let peaks = @dplyr d |> group_by(year) |> summarise(peak = maximum(wind))
+        @dplyr d |> inner_join(peaks, by=year) |> filter(wind == peak) |>
+            distinct(year, name, peak) |> arrange(desc(peak), year, name)
+    end""" : """let peaks = @chain(d, @group_by(year), @summarize(peak = maximum(wind)))
+        @chain d begin
+            @inner_join(peaks, year)
+            @filter(wind == peak)
+            @select(year, name, peak)
+            @distinct(year, name, peak)
+            @arrange(desc(peak), year, name)
+        end
+    end"""
+elseif workload == "flight_delays"
+    engine == "dplyr" ? """@dplyr d |> filter(!isnan(dep_delay)) |> group_by(origin, carrier) |>
+        summarise(rows = n(), average = mean(dep_delay)) |>
+        filter(rows >= 2, average > 10) |> arrange(desc(average), origin, carrier)""" :
+        """@chain d begin
+            @filter(!isnan(dep_delay))
+            @group_by(origin, carrier)
+            @summarize(rows = n(), average = mean(dep_delay))
+            @ungroup()
+            @filter(rows >= 2, average > 10)
+            @arrange(desc(average), origin, carrier)
+        end"""
+elseif workload == "flight_peaks"
+    # TidierData joins do not guarantee the left input order.
+    engine == "dplyr" ? """let peaks = @dplyr d |> filter(!isnan(dep_delay)) |> group_by(origin) |>
+            summarise(peak = maximum(dep_delay))
+        @dplyr d |> inner_join(peaks, by=origin) |> filter(dep_delay == peak)
+    end""" : """let peaks = @chain(d, @filter(!isnan(dep_delay)), @group_by(origin),
+                                   @summarize(peak = maximum(dep_delay)))
+        @chain d begin
+            @inner_join(peaks, origin)
+            @filter(dep_delay == peak)
+            @arrange(flight_row)
+        end
+    end"""
+elseif engine == "dplyr" && workload == "airquality"
     """@dplyr d |>
         filter(Temp >= 80) |>
         filter(Ozone > 15) |>
@@ -59,6 +144,7 @@ t = time_ns()
 out = Core.eval(Main, Meta.parse(code))
 first = (time_ns() - t) / 1e9
 if mode == "verify"
+    @assert !(out isa GroupedDataFrame)
     println(join(names(out), '\t'))
     for row in eachrow(out)
         println(join(row, '\t'))

@@ -75,6 +75,90 @@ function join_table(table, other, verb; by=nothing, na_matches=:na, makeunique::
     regroup_like(out, table)
 end
 
+function join_filter_expr(table, args, filter_call)
+    is_call(filter_call, :filter) && length(filter_call.args) == 2 || return nothing
+    cond = filter_call.args[2]
+    is_call(cond, :(==)) && length(cond.args) == 3 || return nothing
+    op, x, y = cond.args
+    x isa Symbol && y isa Symbol && x ∉ column_constants && y ∉ column_constants || return nothing
+
+    # Only explicit, single-name keys and default join options.
+    length(args) == 2 || return nothing
+    other, key = args
+    (other isa Symbol || Meta.isexpr(other, :call) || Meta.isexpr(other, :ref)) || return nothing
+    if Meta.isexpr(key, :kw, 2) && key.args[1] === :by
+        key = key.args[2]
+    end
+    key isa Symbol || return nothing
+
+    rhs, joined, result = gensym.((:rhs, :joined, :result))
+    by = QuoteNode(join_keys(key))
+    fallback = table_filter_expr(joined, filter_call, ordered_args(filter_call))
+    quote
+        let $rhs = $(esc(other))
+            $result = if $(base_filter_binding(op))
+                join_filter($table, $rhs, $by, $(QuoteNode(x)), $(QuoteNode(y)))
+            end
+            if isnothing($result)
+                $joined = join_table($table, $rhs, :inner_join; by=$by)
+                $fallback
+            else
+                $result
+            end
+        end
+    end
+end
+
+join_filter_column(col) = col isa PrimitiveFilterColumn
+join_filter_column(col::Vector{String}) = all(i -> isassigned(col, i), eachindex(col))
+
+function join_filter(lhs, rhs, by, x, y)
+    lhs isa DataFrame && rhs isa DataFrame || return nothing
+    key = only(by)
+    hasproperty(lhs, key) && hasproperty(rhs, key) || return nothing
+    any(name -> name !== key && hasproperty(lhs, name), propertynames(rhs)) && return nothing
+    hasproperty(lhs, x) || ((x, y) = (y, x))  # Builtin numeric equality is symmetric.
+    y !== key && hasproperty(lhs, x) && hasproperty(rhs, y) || return nothing
+    a, b = lhs[!, x], rhs[!, y]
+    a isa PrimitiveFilterColumn && b isa PrimitiveFilterColumn || return nothing
+    lkey, rkey = lhs[!, key], rhs[!, key]
+    # These keys need no missing, NaN, signed-zero or promotion checks.
+    lkey isa Union{Vector{Int},Vector{String}} && typeof(lkey) === typeof(rkey) || return nothing
+    # Matching metadata can invoke user-defined equality during the original join.
+    isempty(metadatakeys(lhs)) || isempty(metadatakeys(rhs)) || return nothing
+    isempty(colmetadatakeys(lhs, key)) || isempty(colmetadatakeys(rhs, key)) || return nothing
+    for (df, keys) in ((lhs, lkey), (rhs, rkey))
+        n = length(keys)
+        n > 0 || return nothing
+        for col in eachcol(df)
+            join_filter_column(col) && length(col) == n || return nothing
+        end
+    end
+    rows = join_filter_rows(lkey, rkey, a, b)
+    isnothing(rows) && return nothing
+    join_table(lhs[rows, :], rhs, :inner_join; by)
+end
+
+function join_filter_rows(lkey::Vector{K}, rkey::Vector{K}, a, b) where K
+    index = Dict{K,Int}()
+    for j in eachindex(rkey)
+        get!(index, rkey[j], j) == j || return nothing
+    end
+    rows = Int[]
+    # Stop early if the selected side is getting too large to justify a second join.
+    limit = max(64, length(lkey) ÷ 8)
+    @inbounds for i in eachindex(lkey)
+        j = get(index, lkey[i], 0)
+        if j != 0 && (a[i] == b[j]) === true
+            length(rows) == limit && return nothing
+            push!(rows, i)
+        end
+    end
+    rows
+end
+
+precompile(join_filter, (DataFrame, DataFrame, Vector{Union{Symbol,Pair{Symbol,Symbol}}}, Symbol, Symbol))
+
 function bind_expr(table, verb, args)
     inputs, options = Any[], Expr[]
     for arg in args

@@ -1,5 +1,37 @@
 using Test, DataFrames, dplyr
 
+@testset "consecutive string key ranks" begin
+    keys = repeat(Union{Missing,String}[missing, "界", "a", "界"]; inner=32)
+    codes, levels = dplyr.string_ranks(keys)
+    @test isequal(levels, ["a", "界", missing])
+    @test codes == repeat([3, 2, 1, 2]; inner=32)
+
+    keys[1] = "a"
+    codes, levels = dplyr.string_ranks(keys)
+    @test isequal(levels[codes], keys)
+end
+
+@testset "distinct string key order" begin
+    levels = ["界$i" for i in 1100:-1:1]
+    append!(levels, ["", "\0", "\0\0", "a", "a\0", "a\0a", "é", "界", "abcdefghijkl"])
+    push!(levels, String(UInt8[0xff, 0x00]))  # Lexical order is bytewise, not a UTF-8 validation step.
+    keys = repeat(levels, 20)
+    push!(keys, String(collect(codeunits(first(keys)))))
+    for extra in (String[], ["abcdefghijklm"], Union{Missing,String}[missing])
+        v = vcat(keys, extra)
+        codes, sorted = dplyr.string_ranks(v)
+        @test isequal(sorted, sort!(unique(v)))
+        @test isequal(sorted[codes], v)
+    end
+
+    @test_throws DimensionMismatch dplyr.native_string_ranks(keys, Int64[])
+    @test_throws MethodError dplyr.native_string_ranks(keys, zeros(Int32, length(keys)))
+    encoded = group_key(keys)
+    expected = copy(keys)
+    keys[1] = "changed"
+    @test collect(encoded) == expected
+end
+
 @testset "sparse short string keys" begin
     keys = ["", "\0", "\0\0", "a", "a\0", "a\0a", "abcdeff", "abcdefg", "é", "界", "界世a"]
     df = DataFrame(key=fill("excluded long key", 5000), x=zeros(5000))

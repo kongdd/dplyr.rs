@@ -15,7 +15,7 @@ using Test, DataFrames, dplyr
         got = @dplyr df summarise(rows = n(), total = sum(x), average = mean(x),
             low = minimum(x), high = maximum(x), clean = sum(x, na_rm = true),
             avg = mean(x, na_rm = true), lo = minimum(x, na_rm = true), hi = maximum(x, na_rm = true))
-        ref = dplyr._run(df, plan...)
+        ref = dplyr.run_native(df, plan...)
         @test isequal(got, ref)
         @test map(eltype, eachcol(got)) == map(eltype, eachcol(ref))
     end
@@ -28,6 +28,51 @@ using Test, DataFrames, dplyr
     @test (@dplyr view(df, [3, 1], :) |> summarize(total = sum(volume))).total == [6.0]
     @test (@dplyr groupby(df, :key) summarize(total = sum(volume))).total == [3.0, 6.0]
     @test (@dplyr df summarize(total = sum(volume), by = key)).total == [6.0, 3.0]
+    counts = @dplyr df |> group_by(key) |> summarise(rows = n()) |> filter(rows > 1)
+    @test counts == DataFrame(key=[2], rows=UInt32[2])
+
+    # The same plan runs after a schema change, on strided views, and after mutation.
+    sub = view(df, 1:2:3, :)
+    ref = dplyr.run_native(sub, dplyr.plan(:(summarise(total = sum(volume))))...)
+    @test isequal((@dplyr sub |> summarise(total = sum(volume))), ref)
+    @test isequal((@dplyr sub |> select(volume) |> summarise(total = sum(volume))), ref)
+    @test isequal((@dplyr sub |> mutate(v = identity(volume)) |> summarise(total = sum(v))), ref)
     @test_throws ArgumentError (@dplyr DataFrame(x=Int32[1]) summarize(total = sum(x)))
     @test_throws ArgumentError (@dplyr df summarize(total = sum(absent)))
+end
+
+@testset "Grouped summary prefix" begin
+    df = DataFrame(species=["droid", missing, "droid", missing, "human"],
+                   fleet=[2, 1, 2, 1, 1], mass=[missing, 3, 4, 2, 100])
+    got = @dplyr df |> group_by(species, fleet) |>
+        summarize(rows = n(), total = sum(mass, na_rm = true), raw = sum(mass)) |>
+        filter(rows > 1) |> arrange(desc(total))
+    @test isequal(got, DataFrame(species=[missing, "droid"], fleet=[1, 2], rows=UInt32[2, 2],
+                                total=[5.0, 4.0], raw=[5.0, missing]))
+
+    expanded = macroexpand(@__MODULE__, :(@dplyr df |> group_by(fleet) |> summarise(rows = n()) |> arrange(rows)))
+    has_ref(x, ref) = x === ref
+    has_ref(x::Expr, ref) = any(a -> has_ref(a, ref), x.args)
+    @test has_ref(expanded, GlobalRef(dplyr, :_run))
+    @test !has_ref(expanded, GlobalRef(dplyr, :group_table))
+
+    # A Julia callback can appear on either side of the native summary.
+    function with_callbacks(df, shift, visit)
+        @dplyr df |> mutate(x = shift.(fleet)) |> group_by(species) |>
+            summarise(total = sum(x)) |> mutate(score = visit.(total)) |> arrange(score)
+    end
+    calls = Float64[]
+    offset = 2
+    out = with_callbacks(df, x -> x + offset, x -> (push!(calls, x); -x))
+    @test calls == [8, 3, 6]
+    @test isequal(out.species, ["droid", missing, "human"])
+    @test_throws ErrorException with_callbacks(df, identity, x -> error("callback failed"))
+
+    grouped = groupby(df, :species; skipmissing=true)
+    @test (@dplyr grouped |> group_by(fleet) |> summarise(rows = n()) |> arrange(fleet)) ==
+        DataFrame(fleet=[1, 2], rows=UInt32[1, 2])
+    @test (@dplyr grouped |> group_by(fleet; add=true) |> summarise(rows = n()) |> arrange(fleet)) ==
+        DataFrame(species=["human", "droid"], fleet=[1, 2], rows=UInt32[1, 2])
+    @test (@dplyr df |> group_by(fleet) |> summarise(species_n = n_distinct(species)) |> arrange(fleet)) ==
+        DataFrame(fleet=[1, 2], species_n=[2, 1])
 end

@@ -1,6 +1,19 @@
 args <- commandArgs(TRUE)
-if (args[1] == "prepare") {
+if (args[1] == "prepare_pbc") {
   dir <- args[2]
+  write.csv(survival::pbcseq[c("id", "day", "chol", "platelet")], file.path(dir, "pbcseq.csv"),
+            row.names = FALSE, quote = FALSE)
+  write.csv(survival::pbc[c("id", "stage", "sex")], file.path(dir, "pbc.csv"),
+            row.names = FALSE, quote = FALSE)
+  quit(save = "no")
+}
+if (args[1] %in% c("prepare", "prepare_examples")) {
+  dir <- args[2]
+  write.csv(dplyr::starwars[c("species", "height")], file.path(dir, "starwars.csv"),
+            row.names = FALSE, quote = FALSE)
+  write.csv(dplyr::storms[c("name", "year", "wind", "pressure")], file.path(dir, "storms.csv"),
+            row.names = FALSE, quote = FALSE)
+  if (args[1] == "prepare_examples") quit(save = "no")
   write.csv(datasets::airquality[c("Month", "Temp", "Ozone")],
             file.path(dir, "airquality.csv"), row.names = FALSE, quote = FALSE)
   source <- "https://raw.githubusercontent.com/tidyverse/nycflights13/df98ef215aa8216fe0838a0b8ac5bada646d814c/data/flights.rda"
@@ -18,14 +31,37 @@ if (args[1] == "prepare") {
 suppressPackageStartupMessages(library(dplyr))
 case <- args[1]
 mode <- args[2]
-d <- read.csv(args[3])
+if (case == "pbc") {
+  d <- read.csv(file.path(args[3], "pbcseq.csv"))
+  patients <- read.csv(file.path(args[3], "pbc.csv"))
+} else {
+  d <- read.csv(args[3])
+}
+if (case == "flight_peaks") d$flight_row <- seq_len(nrow(d))
 center <- function(x) x - mean(x)
 square <- function(x) x^2
 code <- switch(case,
+  pbc = "d |> filter(day > 0, !is.na(chol), !is.na(platelet)) |>
+    inner_join(patients, by = 'id') |> group_by(stage, sex) |>
+    summarise(visits = n(), average = mean(chol), .groups = 'drop') |> arrange(stage, sex)",
+  species = "d |> group_by(species) |> summarise(rows = n(), height = mean(height, na.rm = TRUE)) |>
+    filter(rows > 1) |> arrange(desc(rows), species)",
+  hurricanes = "d |> group_by(year, name) |>
+    summarise(peak = max(wind), low = min(pressure), .groups = 'drop') |>
+    filter(peak >= 96) |> arrange(year, desc(peak), name)",
+  annual_peaks = "{ peaks <- d |> group_by(year) |> summarise(peak = max(wind));
+    d |> inner_join(peaks, by = 'year') |> filter(wind == peak) |>
+    distinct(year, name, peak) |> arrange(desc(peak), year, name) }",
   airquality = "d |> filter(Temp >= 80, Ozone > 15) |> group_by(Month) |>
     summarise(rows = n(), average = mean(Ozone), peak = max(Ozone))",
   flights = "d |> filter(dep_delay > 15) |> group_by(carrier, origin) |>
     summarise(rows = n(), average = mean(dep_delay), total = sum(dep_delay), .groups = 'drop')",
+  flight_delays = "d |> filter(!is.na(dep_delay)) |> group_by(origin, carrier) |>
+    summarise(rows = n(), average = mean(dep_delay), .groups = 'drop') |>
+    filter(rows >= 2, average > 10) |> arrange(desc(average), origin, carrier)",
+  flight_peaks = "{ peaks <- d |> filter(!is.na(dep_delay)) |> group_by(origin) |>
+      summarise(peak = max(dep_delay));
+    d |> inner_join(peaks, by = 'origin') |> filter(dep_delay == peak) }",
   mutate = "d |> filter(dep_delay > 15) |> group_by(carrier, origin) |>
     mutate(anomaly = center(dep_delay), squared = square(anomaly)) |>
     summarise(rows = n(), variance = mean(squared), .groups = 'drop')"
@@ -35,6 +71,7 @@ query <- parse(text = code)
 out <- eval(query)
 first <- as.numeric(Sys.time()) - t
 if (mode == "verify") {
+  stopifnot(!is_grouped_df(out))
   options(digits = 17)
   write.table(out, stdout(), sep = "\t", row.names = FALSE, quote = FALSE)
 } else if (mode == "cold") {
