@@ -42,6 +42,30 @@ function table_summary(table, plan)
     _run(df, inputs, vcat(groups, plan.steps), vcat(keys, plan.outputs))
 end
 
+is_by_arg(arg) = Meta.isexpr(arg, :kw, 2) && first(arg.args) === :by
+has_local_by(call) = Meta.isexpr(call, :call) && first(call.args) in (:filter, :mutate, :transmute, :summarise) &&
+                     any(is_by_arg, ordered_args(call))
+
+function local_by_expr(table, verb, args)
+    options = filter(is_by_arg, args)
+    length(options) == 1 || throw(ArgumentError("repeated by option in $verb"))
+    by = only(options).args[2]
+    args = filter(!is_by_arg, args)
+    by === :nothing && return table_query(table, [Expr(:call, verb, args...)])
+    selectors = Meta.isexpr(by, :tuple) || Meta.isexpr(by, :vect) ? by.args :
+                is_call(by, :c) ? by.args[2:end] : (by,)
+    specs = selection_specs(selectors, verb)
+    keys = gensym(:keys)
+    result = verb === :filter ? :(filter_rows($table, $keys, $(filter_conditions(args)))) :
+             across_expr(table, keys, verb, args; temporary=true)
+    quote
+        $table isa GroupedDataFrame && throw(ArgumentError("by cannot be used on a grouped table"))
+        let $keys = selection_columns($table, $specs)
+            $result
+        end
+    end
+end
+
 # Rebind the table once per verb: callers may supply an expression, not just a variable.
 function table_query(input, calls)
     table = gensym(:table)
@@ -49,7 +73,9 @@ function table_query(input, calls)
     for call in calls
         Meta.isexpr(call, :call) || throw(ArgumentError("expected a table verb: $call"))
         verb, args = first(call.args), ordered_args(call)
-        step = if verb in (:group_by, :count, :tally)
+        step = if has_local_by(call)
+            local_by_expr(table, verb, args)
+        elseif verb in (:group_by, :count, :tally)
             group_expr(table, verb, args)
         elseif verb === :ungroup && isempty(args)
             :(plain_table($table))

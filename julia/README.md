@@ -12,7 +12,7 @@ obs = DataFrame(site=["A", "B", "A"], Q=[20., 12., 30.])
     summarise(Q_mean = mean(Q, na_rm = true), count = n())
 ```
 
-`|>` 与下文的 `@dplyr obs begin … end` 等价，使用同一套查询计划。
+单步操作直接把表作为第一个参数，如 `@dplyr summarise(obs, avg=mean(Q); by=site)`。多步查询用 `|>` 或 `@dplyr obs begin … end`；三种写法共用查询计划。
 
 `mutate` 可直接调用自己编写的 Julia 函数，无需注册。`f(Q)` 传入整列（分组后传入组内列），`f.(Q)` 逐元素调用，两种写法都可传入多个列名。标量结果在组内重复，向量结果须与组内行数相同。赋值按书写顺序执行，返回新表，不修改输入。
 
@@ -32,13 +32,13 @@ end
 ### 选列、批量变换与计数
 
 ```julia
-g = @dplyr obs group_by(site)             # GroupedDataFrame，可用于下一次查询
+g = @dplyr group_by(obs, site)             # GroupedDataFrame，可用于下一次查询
 @dplyr g begin
     rename(flow = Q)
     select(flow)                          # 自动保留分组键 site
     summarise(across(where(is_numeric), mean; na_rm=true, names="{col}_mean"))
 end
-@dplyr obs count(site; wt=Q, sort=true, name="total")
+@dplyr count(obs, site; wt=Q, sort=true, name="total")
 ```
 
 - `select`、`across` 和宽长转换共用选列规则，支持列名、`x:y`、`c(x, y)`、`everything()`、`where(...)`、`starts_with`、`ends_with`、`contains` 和 `matches`。`select(new=old)` 选列时改名；`rename` 与 `rename_with` 不改列序。非空表若不保留任何列，`select` 报错：DataFrames 无法表示有行无列的表。
@@ -77,11 +77,16 @@ sites = DataFrame(site=["A", "B"], basin=["north", "south"])
     transmute(row=row_number(), flow=Q, previous=lag(Q))
 ```
 
+**单次分组。** `by=site` 对应 R dplyr 的 `.by = site`，也可用 `by=c(site, year)` 或选列助手。`mutate`、`transmute`、`filter`、`summarise`（含 `summarize`）只在当前动词内分组：变换与筛选保留输入行序，汇总按组首次出现的顺序返回。结果均不带分组；不能在已分组的输入上再指定分组键。在这些动词中，`by=` 是选项，不创建名为 `by` 的输出列。
+
+```julia
+@dplyr summarise(obs, avg=mean(Q); by=site)
+```
+
 **待对齐 R dplyr**
 
 | 能力 | 当前状态 |
 |---|---|
-| 单次分组（R 的 `.by`） | 切片动词已支持 `by`；`mutate`、`filter`、`summarise` 等尚未支持。 |
 | `across` 多函数 | 每次只接受一个函数；可在同一动词内写多个 `across`，分别指定输出名。 |
 | 连接重名列 | 同名非键列按 DataFrames 规则加后缀，不采用 R dplyr 的默认 `.x` / `.y` 后缀。 |
 

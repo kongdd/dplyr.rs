@@ -29,7 +29,7 @@ function column_expression(x, bind)
             return out
         elseif f in comparisons && length(args) == 2
             a, b = map(x -> column_expression(x, bind), args)
-            return :(broadcast(Base.Fix1(query_compare, $(esc(f))), $a, $b))
+            return :(broadcast(query_compare, Ref($(esc(f))), $a, $b))
         elseif f in (:in, :∈, :∉) && length(args) == 2
             a, b = map(x -> column_expression(x, bind), args)
             return :(broadcast($(esc(f)), $a, Ref($b)))
@@ -97,21 +97,21 @@ function table_filter_expr(table, call, args)
         return :(regroup_like($result, $table))
     end
     isempty(args) && return table
-    conditions = Expr(:tuple, [expression_mutation(:filter, arg) for arg in args]...)
-    :(filter_table($table, $conditions))
+    :(regroup_like(filter_rows(plain_table($table), group_keys($table), $(filter_conditions(args))), $table))
 end
 
-function filter_table(table, conditions)
-    df, keys = plain_table(table), group_keys(table)
+filter_conditions(args) = Expr(:tuple, (expression_mutation(:filter, arg) for arg in args)...)
+
+function filter_rows(df, keys, conditions)
     keep = trues(nrow(df))
     if isempty(keys)
         apply_conditions!(keep, df, conditions)
     else
-        for g in groupby(df, keys; sort=false)
-            apply_conditions!(view(keep, group_rows(g)), g, conditions)
+        for rows in slice_order_groups(df, keys; sort=false)
+            apply_conditions!(view(keep, rows), view(df, rows, :), conditions)
         end
     end
-    regroup_like(df[keep, :], table)
+    df[keep, :]
 end
 
 function apply_conditions!(keep, df, conditions)

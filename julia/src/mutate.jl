@@ -21,11 +21,12 @@ end
 
 transform_column!(groups, m) = transform!(groups, mutation_source(m, m); threads=false)
 
-function mutate_columns!(out, keys, operations, outputs=nothing)
-    groups = isempty(keys) ? out : groupby(out, keys; sort=false)
+function mutate_columns!(out, keys, operations, outputs=nothing; temporary=false)
+    source, by = temporary ? comparison_keys(out, keys) : (out, keys)
+    groups = isempty(by) ? out : groupby(source, by; sort=false)
     excluded = keys
     id = nothing
-    if !isempty(keys) && any(op -> op isa Mutation && op.name in keys, operations)
+    if by !== keys || !isempty(keys) && any(op -> op isa Mutation && op.name in keys, operations)
         # Replacing a key must not change group membership midway through mutate.
         id = gensym(:group)
         out[!, id] = groupindices(groups)

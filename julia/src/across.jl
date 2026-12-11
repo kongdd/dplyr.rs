@@ -101,16 +101,18 @@ function native_across(df, keys, mutations, outputs)
     _run(df, inputs, steps, vcat(keys, outputs))
 end
 
-function across_summarise(df, keys, operations)
+function across_summarise(df, keys, operations; temporary=false)
     mutations = Mutation[]
     for op in operations
         op isa Mutation ? push!(mutations, op) : append!(mutations, across_mutations(df, keys, op))
     end
     outputs = [m.name for m in mutations]
     allunique(outputs) || throw(ArgumentError("duplicate summary output names"))
-    isdisjoint(keys, outputs) || throw(ArgumentError("summary output conflicts with a grouping column"))
+    temporary || isdisjoint(keys, outputs) || throw(ArgumentError("summary output conflicts with a grouping column"))
     if isempty(mutations)
-        return isempty(keys) ? DataFrame() : sort!(unique(df[:, keys]), keys)
+        isempty(keys) && return DataFrame()
+        temporary && return distinct_table(df, keys)
+        return sort!(unique(df[:, keys]), keys)
     end
     if !isempty(keys) && nrow(df) == 0
         # There are no groups: do not probe a caller's UDF on a synthetic row set.
@@ -123,18 +125,28 @@ function across_summarise(df, keys, operations)
         end
         return out
     end
-    native = native_across(df, keys, mutations, outputs)
-    isnothing(native) || return native
-    table, by = !isempty(keys) && any(m -> m.f isa DistinctCount, mutations) ?
-        comparison_keys(df, keys) : (df, keys)
-    groups = isempty(by) ? df : groupby(table, by; sort=true)
+    # Rust emits sorted keys; per-operation grouping uses first appearance instead.
+    if !temporary
+        native = native_across(df, keys, mutations, outputs)
+        isnothing(native) || return native
+    end
+    table, by = temporary || any(m -> m.f isa DistinctCount, mutations) ? comparison_keys(df, keys) : (df, keys)
+    groups = isempty(by) ? df : groupby(table, by; sort=!temporary)
     specs = [isnothing(m.f) ? nrow => m.name : mutation_source(m, AcrossScalar(m)) for m in mutations]
-    out = if by === keys
+    out = if by === keys && isdisjoint(keys, outputs)
         combine(groups, specs; threads=false)
     else
-        rows = [first(group_rows(g)) for g in groups]
+        # Take original key values from each group's first row, even for a view.
+        rows = zeros(Int, length(groups))
+        for (row, id) in enumerate(groupindices(groups))
+            iszero(rows[id]) && (rows[id] = row)
+        end
+        result = df[rows, keys]
         values = combine(groups, specs; keepkeys=false, threads=false)
-        hcat(df[rows, keys], values; copycols=false)
+        for name in outputs
+            result[!, name] = values[!, name]
+        end
+        result
     end
     for m in mutations
         isnothing(m.f) && (out[!, m.name] = UInt32.(out[!, m.name]))
@@ -202,13 +214,13 @@ function across_summary_assignment(arg)
     mutation(arg)
 end
 
-function across_expr(df_expr, keys_expr, verb::Symbol, args)
+function across_expr(df_expr, keys_expr, verb::Symbol, args; temporary=false)
     ordinary = verb === :summarise ? across_summary_assignment : mutation
     operations = [is_call(arg, :across) ? across_call(arg, verb) : ordinary(arg) for arg in args]
     ops = Expr(:tuple, operations...)
     if verb === :summarise
-        return :(across_summarise($df_expr, $keys_expr, $ops))
+        return :(across_summarise($df_expr, $keys_expr, $ops; temporary=$temporary))
     end
     outputs = verb === :transmute ? :(copy($keys_expr)) : nothing
-    :(mutate_columns!(DataFrame($df_expr), $keys_expr, $ops, $outputs))
+    :(mutate_columns!(DataFrame($df_expr), $keys_expr, $ops, $outputs; temporary=$temporary))
 end

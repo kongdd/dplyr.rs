@@ -19,6 +19,9 @@ mean_ref(x) = sum(x) / length(x)
     @test (@dplyr view(df, 2:3, :) |> summarise(total = sum(Q))).total == [46.]
     @test (@dplyr df |> select(flow = Q) |> summarise(total = sum(flow, na_rm = true))).total == [100.]
     @test_throws ArgumentError macroexpand(@__MODULE__, :(@dplyr df))
+    @test_throws ArgumentError macroexpand(@__MODULE__, :(@dplyr summarise()))
+    @test_throws ArgumentError macroexpand(@__MODULE__, :(@dplyr summarise(; rows=n())))
+    @test (@dplyr summarise(view(df, 2:3, :), total=sum(Q))).total == [46.]
     @test isequal(df.Q, [20., 16., 30., 19., NaN, 15.])
     rows = (@dplyr df summarise(rows = n())).rows
     @test rows isa Vector{UInt32} && rows == [6]
@@ -264,6 +267,7 @@ include("count.jl")
 include("select.jl")
 include("across.jl")
 include("table.jl")
+include("by.jl")
 include("order.jl")
 include("distinct.jl")
 include("combine.jl")

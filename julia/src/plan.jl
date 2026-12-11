@@ -163,6 +163,7 @@ function fused_pipeline(calls)
 end
 
 """
+    @dplyr verb(table, ...)
     @dplyr table |> verb(...) |> ...
     @dplyr table begin ... end
 
@@ -174,7 +175,13 @@ macro dplyr(df)
         _, df, call = df.args
         push!(block.args, call)
     end
-    isempty(block.args) && throw(ArgumentError("expected a table followed by |> verb(...)"))
+    if isempty(block.args)
+        Meta.isexpr(df, :call) || throw(ArgumentError("expected verb(table, ...) or table |> verb(...)"))
+        verb, args = first(df.args), ordered_args(df)
+        (isempty(args) || Meta.isexpr(first(args), :kw)) &&
+            throw(ArgumentError("$verb requires a table as its first argument"))
+        return expand_query(first(args), Expr(:call, verb, args[2:end]...))
+    end
     reverse!(block.args)
     expand_query(df, block)
 end
@@ -190,6 +197,7 @@ function expand_query(df, block)
         calls = [is_call(c, :summarize) ? Expr(:call, :summarise, c.args[2:end]...) : c for c in calls]
         block = Expr(:block, calls...)
     end
+    any(has_local_by, calls) && return table_query(esc(df), calls)
     if length(calls) == 2 && is_call(first(calls), :group_by) && is_call(last(calls), :summarise)
         keys, args = first(calls).args[2:end], ordered_args(last(calls))
         if !isempty(keys) && all(x -> x isa Symbol, keys) && needs_table_transform(:summarise, args)

@@ -10,7 +10,8 @@
 `dplyr.jl` 以 R dplyr 为语义基准，保留 Julia 的 `@dplyr` 语法。TidierData 用于功能与性能对照，不是接口兼容目标。
 
 - **已实现**：TidierData v0.17.2 的 44 个表动词均可在 `@dplyr` 中调用，涵盖筛选、分组汇总、连接、宽长转换、嵌套和缺测处理。
-- **待对齐 R dplyr**：`mutate`、`filter`、`summarise` 等动词的单次分组（R 的 `.by`），以及单次 `across` 应用多个函数。参见[逐项清单](julia/README.md#与-tidierdatajl-对照)。
+- **查询写法**：单步把表放在第一个参数，如 `@dplyr summarise(df, avg=mean(Q); by=site)`；多步用 `|>` 串联。`by` 对应 R 的 `.by`，分组只在当前操作内生效。
+- **待对齐 R dplyr**：单次 `across` 应用多个函数，以及连接的默认重名后缀。参见[逐项清单](julia/README.md#与-tidierdatajl-对照)。
 - **性能**：10 万行、七项同语义查询，dplyr.jl 对 TidierData 首次执行 **7/7** 更快，稳定执行 **5/7** 更快；分组 `across` 和 `rename` 稳定执行仍落后。[三方绝对耗时与复现命令](bench/README.md#七项表操作10-万行三方对照)。
 
 ## 使用
