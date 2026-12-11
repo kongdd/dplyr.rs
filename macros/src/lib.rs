@@ -146,6 +146,67 @@ fn columns(input: ParseStream, cx: &expr::Context) -> Result<Tokens> {
     Ok(quote!([#(#values),*]))
 }
 
+fn count_args(input: ParseStream, cx: &expr::Context) -> Result<Tokens> {
+    let mut keys = Vec::new();
+    let (mut wt, mut sort, mut output, mut drop) = (None, None, None, None);
+    let option = quote!(::core::option::Option);
+    while !input.is_empty() {
+        let dotted = input.peek(Token![.]);
+        if dotted {
+            input.parse::<Token![.]>()?;
+        }
+        let key = name(input)?;
+        if !dotted && !input.peek(Token![=]) {
+            keys.push(quote!((#key, #option::None)));
+        } else {
+            input.parse::<Token![=]>()?;
+            let slot = match (dotted, key.value().as_str()) {
+                (false, "wt") => &mut wt,
+                (false, "sort") => &mut sort,
+                (false, "name") => &mut output,
+                (true, "drop") => &mut drop,
+                (true, _) => return Err(syn::Error::new(key.span(), "unknown count option")),
+                _ => {
+                    let value = cx.expr(input, 0)?;
+                    keys.push(quote!((#key, #option::Some(#value))));
+                    comma(input)?;
+                    continue;
+                }
+            };
+            if slot.is_some() {
+                return Err(syn::Error::new(key.span(), "repeated count option"));
+            }
+            let nullable = matches!(key.value().as_str(), "wt" | "name");
+            let ahead = input.fork();
+            let null = nullable
+                && ahead.parse::<Ident>().is_ok_and(|id| id == "NULL")
+                && (ahead.is_empty() || ahead.peek(Token![,]));
+            let value = if null {
+                input.parse::<Ident>()?;
+                quote!(#option::None)
+            } else {
+                let value =
+                    if key.value() == "wt" { cx.expr(input, 0)? } else { expr::scalar(input)? };
+                if nullable {
+                    quote!(#option::Some(#value))
+                } else {
+                    value
+                }
+            };
+            *slot = Some(value);
+        }
+        comma(input)?;
+    }
+    let root = cx.root;
+    let wt = wt.unwrap_or_else(|| quote!(#option::None));
+    let sort = sort.unwrap_or_else(|| quote!(false));
+    let output = output.unwrap_or_else(|| quote!(#option::None));
+    let drop = drop.unwrap_or_else(|| quote!(true));
+    Ok(
+        quote!([#(#keys),*], #root::CountOptions { wt: #wt, sort: #sort, name: #output, drop: #drop }),
+    )
+}
+
 /// across 作为单个动词参数：选列后复用现有的批量赋值或分组汇总。
 fn across(input: ParseStream, root: &Tokens, frame: &Tokens, verb: &Ident) -> Result<Tokens> {
     let selector = name(input)?;
@@ -209,6 +270,11 @@ fn pipeline(input: ParseStream, cx: &expr::Context) -> Result<Tokens> {
             result = across(&inner, cx.root, &result, &verb)?;
             comma(&args)?;
             end(&args)?;
+            continue;
+        }
+        if text == "count" {
+            let args = count_args(&args, cx)?;
+            result = quote!(#result.count_by(#args));
             continue;
         }
         let values = match text.as_str() {
@@ -327,4 +393,18 @@ fn table(input: ParseStream, cx: &expr::Context) -> Result<Tokens> {
     end(input)?;
     result = quote!(#result.#grouping(#keys).summarise(#columns));
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn count_rejects_repeated_and_unknown_options() {
+        let cx = expr::Context { root: &quote!(dplyr), across_column: None };
+        let parse = |input: ParseStream| count_args(input, &cx);
+        assert!(parse.parse_str("g, .drop = TRUE, .drop = FALSE").is_err());
+        assert!(parse.parse_str("g, .unknown = FALSE").is_err());
+        assert!(parse.parse_str("g, sort = flag").is_err());
+    }
 }

@@ -5,6 +5,10 @@ is_call(x, f) = Meta.isexpr(x, :call) && first(x.args) === f
 
 query_calls(block) = Meta.isexpr(block, :block) ? filter(x -> !(x isa LineNumberNode), block.args) : [block]
 
+# Julia moves arguments after `;` ahead of positional arguments in the AST.
+ordered_args(args) = !isempty(args) && Meta.isexpr(first(args), :parameters) ?
+    [args[2:end]; first(args).args] : args
+
 function filter_parts(call)
     cond = only(call.args[2:end])
     Meta.isexpr(cond, :call, 3) || throw(ArgumentError("expected filter(column > number)"))
@@ -118,10 +122,39 @@ function mutate_query(df, calls, last_mutate)
     df
 end
 
-"""Query a DataFrame with filter, group_by, mutate and summarise."""
+# Keep the fused Rust / UDF plan for a filter → group → mutate → summary pipeline.
+# Verbs that change the schema or expose a grouped table execute one stage at a time.
+function fused_pipeline(calls)
+    isempty(calls) && return false
+    (is_call(last(calls), :mutate) || is_call(last(calls), :summarise)) || return false
+    grouped = mutated = false
+    for (i, call) in enumerate(calls)
+        if is_call(call, :group_by)
+            (grouped || length(call.args) < 2 || !all(x -> x isa Symbol, call.args[2:end])) && return false
+            grouped = true
+        elseif is_call(call, :filter)
+            grouped && !mutated && return false
+        elseif is_call(call, :mutate) || (i == length(calls) && is_call(call, :summarise))
+            any(a -> is_call(a, :across), call.args) && return false
+            mutated |= is_call(call, :mutate)
+        else
+            return false
+        end
+    end
+    true
+end
+
+"""Apply dplyr table verbs to a DataFrame or a GroupedDataFrame."""
 macro dplyr(df, block)
     calls = query_calls(block)
-    last_mutate = findlast(x -> is_call(x, :mutate), calls)
-    isnothing(last_mutate) && return native_query(esc(df), block)
-    mutate_query(esc(df), calls, last_mutate)
+    isempty(calls) && throw(ArgumentError("expected a table verb"))
+    fused_pipeline(calls) || return table_query(esc(df), calls)
+    last_mutate = findlast(c -> is_call(c, :mutate), calls)
+    fused(input) = isnothing(last_mutate) ? native_query(input, block) : mutate_query(input, calls, last_mutate)
+    first_nonfilter = findfirst(c -> !is_call(c, :filter), calls)
+    is_call(calls[first_nonfilter], :group_by) && return fused(:(plain_table($(esc(df)))))
+    input = gensym(:input)
+    :(let $input = $(esc(df))
+          $input isa GroupedDataFrame ? $(table_query(input, calls)) : $(fused(input))
+      end)
 end

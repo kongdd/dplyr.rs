@@ -36,5 +36,4 @@ jobs:
           DPLYR_JL_LIBRARY: ${{ github.workspace }}/target/debug/libdplyr_jl.so
         run: |
           cargo +stable build -p dplyr-jl
-          julia --startup-file=no --project=julia -e 'using Pkg; Pkg.instantiate()'
-          julia --startup-file=no --project=julia julia/test/runtests.jl
+          julia --startup-file=no --project=julia -e 'using Pkg; Pkg.test()'

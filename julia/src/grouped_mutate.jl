@@ -37,6 +37,13 @@ function result_element(m, x, groups)
     isconcretetype(V) && V <: Vector ? eltype(V) : Any
 end
 
+# Only this scalar loop specializes on the caller's function, not a broadcast over two views.
+function map_rows!(dest, f::F, x, rows) where F
+    for i in rows
+        dest[i] = f(x[i])
+    end
+end
+
 # Never probe a UDF by running it; stateful calls retain their normal group and row order.
 function write_column!(out, groups, m, x::Vector{T}) where T<:Union{Int64,Float64}
     isempty(x) && return transform_column!(groups, m)
@@ -45,13 +52,12 @@ function write_column!(out, groups, m, x::Vector{T}) where T<:Union{Int64,Float6
     dest = Vector{R}(undef, length(x))
     for group in groups
         rows = group_rows(group)
-        src, dst = view(x, rows), view(dest, rows)
         if m.rowwise
-            broadcast!(m.f, dst, src)
+            map_rows!(dest, m.f, x, rows)
         else
-            values = m.f(src)
+            values = m.f(view(x, rows))
             length(values) == length(rows) || throw(ArgumentError("$(m.name) must return one value per row"))
-            copyto!(dst, values)
+            copyto!(view(dest, rows), values)
         end
     end
     out[!, m.name] = dest

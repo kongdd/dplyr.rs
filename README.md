@@ -69,6 +69,7 @@ let result = R! {
 | 批量赋值读取旧列 | `assign(Q = Q + 1, Q2 = Q * 2)` |
 | 重命名、删除列 | `rename(Q_obs = Q)`、`drop(P)` |
 | 分组与汇总 | `group_by(site)`、`summarise(n = n(), peak = max(Q))` |
+| 计数 | `count(site, wt = Q, sort = TRUE, name = "total")` |
 | data.table 分组顺序 | `by(site)`、`keyby(site)` |
 | 排序 | `arrange(site, desc(Q))` |
 | 按列应用同一函数 | `summarise(across(where(is_numeric), ~mean(.x, na_rm = true)))` |
@@ -82,7 +83,13 @@ let result = R! {
 
 [洪水划分实例](examples/flood_divide.rs)还用到两个表函数：`slice_ranges!(x, ranges, ("time", "start", "end"))` 按闭区间取行，并附上区间表中除边界外的列；`semi_join` 按键筛选，不改变左表行序。
 
+`count()` 统计总行数（已有分组时按组统计）；`count(site, year)` 临时增加分组键，结果仍保留输入的分组。
+`wt` 对权重求和并忽略 NA/NaN；`sort = TRUE` 按计数降序，同值保持原顺序。
+默认结果列名从 `n` 开始，遇到同名分组键就追加 `n`；显式同名时用计数替换该键。
+`.drop = FALSE` 对普通列无影响，暂不支持补全未出现的因子水平。
+
 显式接口仍可用，如 `Frame::select`、`mutate`、`summarise`、`pipe`，便于动态构造查询。
+Rust 中可用 `frame.count(["site"])`，或用 `frame.count_with(["site"], options)` 传入 `CountOptions`。
 
 可用 R 的 `<-` 接收会返回 `Result` 的管道结果，不必在宏后写 `?`：
 `R! { out <- data |> filter(Q > 2) |> collect() }`。`out` 在当前作用域可用；失败时错误交给调用方，不会 panic。
@@ -103,7 +110,7 @@ let result = R! {
 - R 代码需要少量改写：`%>%` 改为宏内的 `|>`，`na.rm` 改为 `na_rm`，外部值加 `@`。
 - 尚未覆盖通用多表连接、完整 tidyselect / .SD、日期与 S3 属性、完整整数溢出及引用副作用。
   同一次 summarise 依赖前一结果时，拆成 summarise → mutate。
-- `NA/NULL` 常量、`&&/||`、比较链和未支持的函数会明确报错；缺测输入使用 `None`。
+- `NA/NULL` 不作通用表达式常量（`count` 的 `wt` 和 `name` 参数可写 `NULL`）；缺测输入使用 `None`。`&&/||`、比较链和未支持的函数会明确报错。
 
 完整操作对照和限制见 [R_COMPAT.md](R_COMPAT.md)。
 
@@ -116,7 +123,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace --all-targets
 ```
 
-60 个测试包括 40 个真实 R 对照案例，以及接口边界、11 个宏前端测试和 3 个解析器测试。
+测试包括 40 个真实 R 对照案例，并覆盖接口边界、宏前端和解析器。
 对照检查单元格、NA/NaN/Inf、行列顺序和分组元数据；允许数值存储宽度不同，有限浮点数
 使用容差比较。参考输出已保存，正常测试不需要安装 R。Windows、macOS 和 Linux 运行同一套 CI。
 

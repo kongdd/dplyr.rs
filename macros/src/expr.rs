@@ -229,7 +229,7 @@ fn external(input: ParseStream) -> Result<Tokens> {
     }
 }
 
-fn scalar(input: ParseStream) -> Result<Tokens> {
+pub(super) fn scalar(input: ParseStream) -> Result<Tokens> {
     let value = if input.peek(Token![@]) {
         external(input)?
     } else {

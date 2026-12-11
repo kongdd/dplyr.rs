@@ -250,3 +250,8 @@ end
     @test isequal(Tuple(only(all_stats(DataFrame(x=[1., NaN])))), (2, NaN, NaN, NaN, NaN))
     @test isequal(Tuple(only(all_stats(DataFrame(x=[Inf, -Inf])))), (2, NaN, NaN, -Inf, Inf))
 end
+
+include("count.jl")
+include("select.jl")
+include("across.jl")
+include("table.jl")

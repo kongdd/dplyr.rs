@@ -76,7 +76,8 @@ let result = R! { d |> filter(Q > @q_min) |> collect() }?;
 `Q > 2 & P > 0` 和 `!Q > 2` 分别表示 `(Q > 2) & (P > 0)` 和 `!(Q > 2)`。
 不支持的语法直接报编译错误；`&&/||` 的标量短路行为不映射成逐行逻辑。
 `true/false`、`TRUE/FALSE`、`Inf/NaN` 可作常量；`NA`、`NA_real_` 等缺测常量
-及 `NULL` 暂不解析。输入缺测仍用 `None`，检查缺测用 `is_na`。
+及 `NULL` 不作通用表达式常量；`count` 的 `wt` 和 `name` 参数可以写 `NULL`。
+输入缺测仍用 `None`，检查缺测用 `is_na`。
 若真实列名恰好为 `NA`，用 `col("NA")` 明确引用。
 
 ## 2. 已对接的操作
@@ -96,6 +97,7 @@ let result = R! { d |> filter(Q > @q_min) |> collect() }?;
 | `DT[,j,by=site]` | `by(site) \|> summarise(...)` | 按键首次出现顺序输出 |
 | `DT[,j,keyby=site]` | `keyby(site) \|> summarise(...)` | 键升序，缺测键在前 |
 | `summarise(...)` | `summarise(name = expr, ...)` | 每组一行；dplyr 默认去掉最后一层分组 |
+| `count(site, wt = Q, sort = TRUE)` | 同名；可指定 `name` 和 `.drop` | 临时增加分组键；权重求和忽略 NA/NaN；降序排序时同值保序 |
 | `ungroup()` | `ungroup()` | 移除分组元数据 |
 | `arrange(site,desc(Q))` | `arrange(site, desc(Q))` | NA/NaN 稳定置后，升降序都一样 |
 
@@ -105,6 +107,10 @@ let result = R! { d |> filter(Q > @q_min) |> collect() }?;
 分组 `mutate/filter/lag` 按组计算后回填原始行位置。
 同一次 `mutate` 修改分组键时，后续表达式仍使用调用前的组；下一次调用采用新分组。
 空输入和空列选择均保留正确的行数与列结构。
+
+`count(wet = Q > 0)` 先在未分组数据上计算 `wet`，再将其加入计数键；可用的表达式见下节。
+`.drop = FALSE` 不会为普通列补行；未出现的因子水平（包括 Polars 枚举类别）暂不支持补全。
+加权结果沿用 `sum` 的 `Float64` 类型，不保证 R 的整数权重类型。
 
 ## 3. 表达式与缺测
 

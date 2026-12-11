@@ -1,6 +1,6 @@
 # dplyr.jl
 
-输入和输出均为 DataFrames.jl 的表。`@dplyr` 中的 `mutate` 在 Julia 执行，末尾的汇总经一次 `ccall` 进入 Rust，不使用 CSV 或子进程。
+`@dplyr` 直接读写 DataFrames.jl 的表，不使用 CSV 或子进程。`mutate` 在 Julia 调用用户函数；常规数值汇总经一次 `ccall` 进入 Rust。
 
 ```julia
 using DataFrames, dplyr
@@ -24,9 +24,25 @@ square(x) = x^2
 end
 ```
 
-`filter` 支持数值列与字面量比较，`group_by` 可指定多个键。查询可在 `mutate` 结束，也可继续 `summarise`。后者支持 `n`、`mean`、`sum`、`minimum`、`maximum`，不调用用户函数。数值归约与缺测处理沿用 Rust 库的 R 语义：归约返回 `Float64`，`na_rm=true` 忽略 `missing` 和 `NaN`。
+`filter` 支持数值列与字面量比较，`group_by` 可指定多个键。查询可在 `mutate` 结束，也可继续 `summarise`。常规 `summarise` 支持 `n`、`mean`、`sum`、`minimum`、`maximum`。数值归约与缺测处理沿用 Rust 库的 R 语义：归约返回 `Float64`，`na_rm=true` 忽略 `missing` 和 `NaN`。
 
 若 `mutate` 与随后的 `summarise` 使用相同的普通字符串分组键，且用户函数没有读取、改写这些键，汇总可复用已有分组。各键定长且合计不超过 7 字节时，用单个整数无损表示键组合；变长、较长或含 `missing` 的键仍按原值分组。这条路径上，单列数值函数若能推断出固定的数值结果类型，可直接写入结果列；不预先试调用用户函数，也不缓存查询结果。
+
+### 选列、批量变换与计数
+
+```julia
+g = @dplyr obs group_by(site)             # GroupedDataFrame，可用于下一次查询
+@dplyr g begin
+    rename(flow = Q)
+    select(flow)                          # 自动保留分组键 site
+    summarise(across(where(is_numeric), mean; na_rm=true, names="{col}_mean"))
+end
+@dplyr obs count(site; wt=Q, sort=true, name="total")
+```
+
+- `select` 支持列名、`new = old`、`-column` 和 `everything()`；`rename` 同时改名，不改变列顺序。两者均保留分组键。非空表若不保留任何列，`select` 报错：DataFrames 无法表示有行无列的表。
+- `group_by(a, b)` 建立或替换分组，`add=true` 追加，`ungroup()` 解除。`across` 用于 `mutate` 或 `summarise`，接受一个列名、`c(x, y)`、`everything()` 或 `where(is_numeric)`，每次对每个所选列调用一个函数。自动选列排除分组键。
+- `count()` 统计总行数，`count(a, b)` 临时增加计数键，再恢复输入的分组；计算键（如 `count(odd = isodd.(x))`）在未分组的输入上求值。`wt` 指定权重列，求和时跳过 `missing` 和 `NaN`；`sort=true` 按结果降序。默认输出列名为 `n`，与分组键冲突则依次用 `nn`、`nnn`。`drop=false`（R 的 `.drop = FALSE`）保留分类列的未观测水平；也可从前面的 `group_by(...; drop=false)` 继承。
 
 **内存边界：**`mutate` 复制输入表；Rust 汇总只读取表达式引用的列。连续 `Vector{Int64}`、`Vector{Float64}` 原地借用；非连续视图和可缺测数值列才整理成连续缓冲，可缺测列另用每行 1 位的有效性掩码。`String` 只支持分组：每行存整数编码，不复制字符串内容。结果列由 Julia 持有，组装 `DataFrame` 时不再次复制。执行期间不可并发修改输入；筛选和分组自身仍需要工作内存。
 
@@ -59,4 +75,4 @@ julia --project=julia -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
 julia --project=julia julia/examples/analysis.jl
 ```
 
-`deps/build.jl` 用 Cargo 构建本平台的动态库，仅需构建一次；已有动态库时可用 `DPLYR_JL_LIBRARY` 指定绝对路径，跳过构建。运行脚本时不调用 Cargo。包的测试入口为 `julia --project=julia julia/test/runtests.jl`；参见[三方性能对照](../bench/README.md)。
+`deps/build.jl` 用 Cargo 构建本平台的动态库，仅需构建一次；已有动态库时可用 `DPLYR_JL_LIBRARY` 指定绝对路径，跳过构建。运行脚本时不调用 Cargo。包的测试入口为 `julia --project=julia -e 'using Pkg; Pkg.test()'`；参见[三方性能对照](../bench/README.md)。

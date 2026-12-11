@@ -23,6 +23,10 @@ end
 include("plan.jl")
 include("mutate.jl")
 include("grouped_mutate.jl")
+include("table.jl")
+include("select.jl")
+include("across.jl")
+include("count.jl")
 
 const runptr = Ref{Ptr{Cvoid}}(C_NULL)
 const freeptr = Ref{Ptr{Cvoid}}(C_NULL)

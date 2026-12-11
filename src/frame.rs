@@ -43,6 +43,20 @@ pub enum Across<'a> {
     Numeric,
 }
 
+/// `count` 的权重、排序、结果列名及未出现水平的处理方式。
+pub struct CountOptions<'a> {
+    pub wt: Option<RExpr>,
+    pub sort: bool,
+    pub name: Option<&'a str>,
+    pub drop: bool,
+}
+
+impl Default for CountOptions<'_> {
+    fn default() -> Self {
+        Self { wt: None, sort: false, name: None, drop: true }
+    }
+}
+
 pub struct Sort {
     expr: RExpr,
     descending: bool,
@@ -399,6 +413,77 @@ impl Frame {
         self
     }
 
+    /// 按原有分组与额外键计数，结果仅保留原有分组。
+    pub fn count<'a>(self, keys: impl IntoIterator<Item = &'a str>) -> Self {
+        self.count_with(keys, CountOptions::default())
+    }
+
+    /// 可选权重求和（忽略 NA/NaN）、降序排序和结果列名。
+    pub fn count_with<'a>(
+        self,
+        keys: impl IntoIterator<Item = &'a str>,
+        options: CountOptions<'_>,
+    ) -> Self {
+        self.count_by(keys.into_iter().map(|key| (key, None)), options)
+    }
+
+    /// `Some(expr)` 先在未分组数据上计算该键，`None` 直接引用已有列。
+    pub fn count_by<'a>(
+        mut self,
+        keys: impl IntoIterator<Item = (&'a str, Option<RExpr>)>,
+        options: CountOptions<'_>,
+    ) -> Self {
+        let CountOptions { wt, sort, name, drop } = options;
+        let original = std::mem::take(&mut self.groups);
+        let order = self.order;
+        let keys: Vec<_> = keys.into_iter().collect();
+        let groups = names(original.iter().map(String::as_str).chain(keys.iter().map(|(k, _)| *k)));
+        let mut computed =
+            keys.into_iter().filter_map(|(key, expr)| expr.map(|expr| (key, expr))).peekable();
+        if computed.peek().is_some() {
+            self = self.mutate(computed);
+        }
+        if !drop {
+            self = self.edit(|mut plan, marker| {
+                let s = schema(&mut plan, marker)?;
+                if groups
+                    .iter()
+                    .any(|key| s.get(key).is_some_and(|t| t.is_categorical() || t.is_enum()))
+                {
+                    return Err(error(
+                        "count with .drop = FALSE does not expand categorical levels",
+                    ));
+                }
+                Ok(plan)
+            });
+        }
+        let mut default = String::from("n");
+        while name.is_none() && groups.contains(&default) {
+            default.push('n');
+        }
+        let name = name.unwrap_or(&default);
+        // 显式指定同名列时，先按原键汇总、排序，再用计数替换该键。
+        let temporary = groups.iter().any(|key| key == name).then(|| {
+            let mut temporary = format!("{}_count", self.row_marker);
+            while groups.contains(&temporary) {
+                temporary.push('_');
+            }
+            temporary
+        });
+        let output = temporary.as_deref().unwrap_or(name);
+        let value = wt.map_or_else(crate::n, |wt| crate::sum(wt, true));
+        let mut out = self.grouped(groups, GroupOrder::Dplyr).summarise([(output, value)]);
+        if sort {
+            out = out.arrange([desc(output)]);
+        }
+        if let Some(temporary) = temporary {
+            out = out.ungroup().assign([(name, col(&temporary))]).drop([temporary]);
+        }
+        out.groups = original;
+        out.order = order;
+        out
+    }
+
     pub fn summarise<'a>(mut self, columns: impl IntoIterator<Item = (&'a str, RExpr)>) -> Self {
         let groups = self.groups.clone();
         let order = self.order;
@@ -428,10 +513,12 @@ impl Frame {
                 exprs.push(expr.resolve(&s)?.alias(name));
                 seen.push(name);
             }
-            exprs.push(pl::lit(true).alias(marker));
             plan = if groups.is_empty() {
+                // 即使后续投影丢弃所有汇总列，标记也须保留汇总后的一行。
+                exprs.push(pl::lit(Series::new(marker.into(), [true])).alias(marker));
                 plan.select(exprs)
             } else {
+                exprs.push(pl::lit(true).alias(marker));
                 plan.group_by_stable(groups.iter().map(pl::col).collect::<Vec<_>>()).agg(exprs)
             };
             if order == GroupOrder::Dplyr && !groups.is_empty() {
