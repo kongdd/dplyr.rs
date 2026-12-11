@@ -253,6 +253,9 @@ end
         summarise(rows = n(), s = sum(x), m = mean(x, na_rm = true),
                   lo = minimum(x), hi = maximum(x, na_rm = false))
     end))
+    macroexpand(@__MODULE__, :(@dplyr df |>
+        group_by(k) |>
+        summarise(rows = n())))
     # Cache the transform machinery; a caller's own kernel is still compiled on first use.
     obs = DataFrame(a=["k", "k"], b=["x", "y"], i=[1, 2], v=[1., 2.])
     # Compile the Julia-only table verbs on a tiny frame, never on user data or user functions.

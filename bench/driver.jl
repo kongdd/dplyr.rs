@@ -21,6 +21,7 @@ function verify(out)
 end
 
 function warm(f, d, reps)
+    f(d)
     for _ in 1:reps
         println(@elapsed f(d))
     end
@@ -32,15 +33,16 @@ keys_case = encoded || first(ARGS) == "keys"
 keys_case && popfirst!(ARGS)
 mode, path, reps = ARGS
 d = keys_case ? read_keys(path) : read_input(path)
-f = keys_case ? analyze_keys : analyze
+code = keys_case ? key_query : numeric_query
 start = time_ns()
 encoded && (d[!, :site] = group_key(d[!, :site]))
-out = Base.invokelatest(f, d)
+out = Core.eval(Main, Meta.parse(code))
 first_seconds = (time_ns() - start) / 1e9
 if mode == "verify"
     verify(out)
 elseif mode == "warm"
-    warm(f, d, parse(Int, reps))
+    @eval query(d) = $(Meta.parse(code))
+    warm(query, d, parse(Int, reps))
 elseif mode == "cold"
     println(first_seconds)
 else

@@ -43,10 +43,9 @@ end
 
 queries = if engine == "dplyr"
     (
-        across = """@dplyr d begin
-            group_by(site)
-            summarise(across(c(x, y), sum, names="{.col}_sum"))
-        end""",
+        across = """@dplyr d |>
+            group_by(site) |>
+            summarise(across(c(x, y), sum, names="{.col}_sum"))""",
         count = "@dplyr d count(site, batch; wt=w)",
         select = "@dplyr d select(y, site, x)",
         rename = "@dplyr d rename(station=site, score=y)",

@@ -144,8 +144,28 @@ function fused_pipeline(calls)
     true
 end
 
-"""Apply dplyr table verbs to a DataFrame or a GroupedDataFrame."""
+"""
+    @dplyr table |> verb(...) |> ...
+    @dplyr table begin ... end
+
+Apply dplyr table verbs to a DataFrame or a GroupedDataFrame.
+"""
+macro dplyr(df)
+    block = Expr(:block)
+    while is_call(df, :|>) && length(df.args) == 3
+        _, df, call = df.args
+        push!(block.args, call)
+    end
+    isempty(block.args) && throw(ArgumentError("expected a table followed by |> verb(...)"))
+    reverse!(block.args)
+    expand_query(df, block)
+end
+
 macro dplyr(df, block)
+    expand_query(df, block)
+end
+
+function expand_query(df, block)
     calls = query_calls(block)
     isempty(calls) && throw(ArgumentError("expected a table verb"))
     fused_pipeline(calls) || return table_query(esc(df), calls)

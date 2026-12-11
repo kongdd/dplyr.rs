@@ -1,10 +1,9 @@
 # julia --project=julia bench/string_keys.jl ordered|shuffled|high [--once]
 using DataFrames, dplyr, Random, Statistics
 
-stats(d) = @dplyr d begin
-    group_by(site)
+stats(d) = @dplyr d |>
+    group_by(site) |>
     summarise(rows = n(), total = sum(value))
-end
 
 function fixture(layout, n)
     groups = layout == "high" ? n ÷ 10 : 200

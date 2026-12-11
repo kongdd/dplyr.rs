@@ -25,25 +25,22 @@ d = read_fixture(path)
 center(x) = x .- mean(x)
 square(x) = x^2
 code = if engine == "dplyr" && workload == "airquality"
-    """@dplyr d begin
-        filter(Temp >= 80)
-        filter(Ozone > 15)
-        group_by(Month)
-        summarise(rows = n(), average = mean(Ozone), peak = maximum(Ozone))
-    end"""
+    """@dplyr d |>
+        filter(Temp >= 80) |>
+        filter(Ozone > 15) |>
+        group_by(Month) |>
+        summarise(rows = n(), average = mean(Ozone), peak = maximum(Ozone))"""
 elseif engine == "dplyr" && workload == "mutate"
-    """@dplyr d begin
-        filter(dep_delay > 15)
-        group_by(carrier, origin)
-        mutate(anomaly = center(dep_delay), squared = square.(anomaly))
-        summarise(rows = n(), variance = mean(squared))
-    end"""
+    """@dplyr d |>
+        filter(dep_delay > 15) |>
+        group_by(carrier, origin) |>
+        mutate(anomaly = center(dep_delay), squared = square.(anomaly)) |>
+        summarise(rows = n(), variance = mean(squared))"""
 elseif engine == "dplyr"
-    """@dplyr d begin
-        filter(dep_delay > 15)
-        group_by(carrier, origin)
-        summarise(rows = n(), average = mean(dep_delay), total = sum(dep_delay))
-    end"""
+    """@dplyr d |>
+        filter(dep_delay > 15) |>
+        group_by(carrier, origin) |>
+        summarise(rows = n(), average = mean(dep_delay), total = sum(dep_delay))"""
 elseif workload == "airquality"
     """sort!(@chain(d, @filter(Temp >= 80 && Ozone > 15), @group_by(Month),
                     @summarize(rows = n(), average = mean(Ozone), peak = maximum(Ozone))), :Month)"""
@@ -70,15 +67,11 @@ elseif mode == "cold"
     println(first)
 else
     @eval query(d) = $(Meta.parse(code))
-    function warm(f, d, reps, batch)
+    function warm(f, d, reps)
         f(d)
         for _ in 1:reps
-            t = time_ns()
-            for _ in 1:batch
-                f(d)
-            end
-            println((time_ns() - t) / (batch * 1e9))
+            println(@elapsed f(d))
         end
     end
-    warm(query, d, parse(Int, reps), workload == "mutate" ? 1 : 20)
+    warm(query, d, parse(Int, reps))
 end

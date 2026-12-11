@@ -30,20 +30,19 @@ code <- switch(case,
     mutate(anomaly = center(dep_delay), squared = square(anomaly)) |>
     summarise(rows = n(), variance = mean(squared), .groups = 'drop')"
 )
-t <- proc.time()[["elapsed"]]
-out <- eval(parse(text = code))
-first <- proc.time()[["elapsed"]] - t
+t <- as.numeric(Sys.time())
+query <- parse(text = code)
+out <- eval(query)
+first <- as.numeric(Sys.time()) - t
 if (mode == "verify") {
   options(digits = 17)
   write.table(out, stdout(), sep = "\t", row.names = FALSE, quote = FALSE)
 } else if (mode == "cold") {
   cat(first, "\n")
 } else {
-  query <- parse(text = code)
-  batch <- if (case == "mutate") 1L else 20L
   for (i in seq_len(as.integer(args[4]))) {
     t <- as.numeric(Sys.time())
-    for (j in seq_len(batch)) eval(query)
-    cat((as.numeric(Sys.time()) - t) / batch, "\n")
+    eval(query)
+    cat(as.numeric(Sys.time()) - t, "\n")
   }
 }

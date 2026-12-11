@@ -6,11 +6,10 @@ total(d) = @dplyr d summarise(value = sum(Q, na_rm = true))
 average(d) = @dplyr d summarise(value = mean(Q, na_rm = true))
 smallest(d) = @dplyr d summarise(value = minimum(Q, na_rm = true))
 largest(d) = @dplyr d summarise(value = maximum(Q, na_rm = true))
-grouped(d) = @dplyr d begin
-    filter(Q > 15)
-    group_by(site)
+grouped(d) = @dplyr d |>
+    filter(Q > 15) |>
+    group_by(site) |>
     summarise(rows = n(), total = sum(Q), avg = mean(Q), lo = minimum(Q), hi = maximum(Q))
-end
 
 function measure(f, d, reps)
     # Dispatch after starting the clock so the first measurement includes first-use JIT.

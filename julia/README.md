@@ -6,12 +6,13 @@
 using DataFrames, dplyr
 
 obs = DataFrame(site=["A", "B", "A"], Q=[20., 12., 30.])
-@dplyr obs begin
-    filter(Q > 15)
-    group_by(site)
+@dplyr obs |>
+    filter(Q > 15) |>
+    group_by(site) |>
     summarise(Q_mean = mean(Q, na_rm = true), count = n())
-end
 ```
+
+`|>` 与下文的 `@dplyr obs begin … end` 等价，使用同一套查询计划。
 
 `mutate` 可直接调用自己编写的 Julia 函数，无需注册。`f(Q)` 传入整列（分组后传入组内列），`f.(Q)` 逐元素调用，两种写法都可传入多个列名。标量结果在组内重复，向量结果须与组内行数相同。赋值按书写顺序执行，返回新表，不修改输入。
 

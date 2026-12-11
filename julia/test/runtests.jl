@@ -11,6 +11,14 @@ mean_ref(x) = sum(x) / length(x)
     end
     ref = combine(groupby(df[(df.Q .> 15) .& .!isnan.(df.Q), :], :site; sort=true), :Q => mean_ref => :Q_mean, nrow => :count)
     @test isequal(got, ref)
+    piped = @dplyr df |>
+        filter(Q > 15) |>
+        group_by(site) |>
+        summarise(Q_mean = mean(Q), count = n())
+    @test isequal(piped, ref)
+    @test (@dplyr view(df, 2:3, :) |> summarise(total = sum(Q))).total == [46.]
+    @test (@dplyr df |> select(flow = Q) |> summarise(total = sum(flow, na_rm = true))).total == [100.]
+    @test_throws ArgumentError macroexpand(@__MODULE__, :(@dplyr df))
     @test isequal(df.Q, [20., 16., 30., 19., NaN, 15.])
     rows = (@dplyr df summarise(rows = n())).rows
     @test rows isa Vector{UInt32} && rows == [6]
