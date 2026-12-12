@@ -272,6 +272,7 @@ end
 include("sparse_string_keys.jl")
 include("count.jl")
 include("summary.jl")
+include("native_segments.jl")
 include("select.jl")
 include("across.jl")
 include("table.jl")

@@ -4,7 +4,10 @@ use polars::prelude::*;
 use std::ffi::{c_char, c_void, CString};
 use std::{panic, ptr, slice};
 
+mod post;
 mod rank;
+#[cfg(test)]
+mod tests;
 
 #[repr(C)]
 struct Input {
@@ -85,22 +88,48 @@ fn query(data: DataFrame, steps: &[Step]) -> PolarsResult<DataFrame> {
     frame.summarise(summaries.iter().map(|(s, e)| (s.as_str(), e.clone()))).collect()
 }
 
-fn emit_column(ctx: *mut c_void, emit: Emit, i: usize, column: &Column) -> PolarsResult<()> {
-    let series = column.as_materialized_series().rechunk();
-    macro_rules! send {
-        ($ca:expr, $kind:expr) => {{
-            let array = $ca.downcast_iter().next().ok_or_else(|| polars_err!(ComputeError: "missing output chunk"))?;
+fn emit_column(
+    ctx: *mut c_void,
+    emit: Emit,
+    i: usize,
+    column: &Column,
+    rows: Option<&[usize]>,
+) -> PolarsResult<()> {
+    use polars_arrow::{array::PrimitiveArray, types::NativeType};
+
+    fn send<T: NativeType>(
+        array: &PrimitiveArray<T>,
+        rows: Option<&[usize]>,
+        callback: impl FnOnce(*const c_void, usize, *const u8, usize) -> i32,
+    ) -> i32 {
+        if let Some(rows) = rows {
+            let values: Vec<_> = rows.iter().map(|&i| array.value(i)).collect();
+            // Bitmap presence determines Julia's eltype, even for an empty selection.
+            let valid = array.validity().map(|b| {
+                let mut bits = vec![0u8; rows.len().div_ceil(8)];
+                for (j, &i) in rows.iter().enumerate() {
+                    bits[j / 8] |= u8::from(b.get_bit(i)) << (j % 8);
+                }
+                bits
+            });
+            let bits = valid.as_ref().map_or(ptr::null(), |b| b.as_ptr());
+            callback(values.as_ptr().cast(), values.len(), bits, 0)
+        } else {
             let (bits, offset) = array.validity().map_or((ptr::null(), 0), |b| {
                 let (bytes, offset, _) = b.as_slice();
                 (bytes.as_ptr(), offset)
             });
-            emit(ctx, i, $kind, array.values().as_ptr().cast(), array.len(), bits, offset)
-        }};
+            callback(array.values().as_ptr().cast(), array.len(), bits, offset)
+        }
     }
+
+    let series = column.as_materialized_series().rechunk();
+    let callback =
+        |kind| move |data, len, bits, offset| emit(ctx, i, kind, data, len, bits, offset);
     let status = match series.dtype() {
-        DataType::Int64 => send!(series.i64()?, 1),
-        DataType::Float64 => send!(series.f64()?, 2),
-        DataType::UInt32 => send!(series.u32()?, 3), // n()
+        DataType::Int64 => send(series.i64()?.downcast_as_array(), rows, callback(1)),
+        DataType::Float64 => send(series.f64()?.downcast_as_array(), rows, callback(2)),
+        DataType::UInt32 => send(series.u32()?.downcast_as_array(), rows, callback(3)), // n()
         kind => polars_bail!(ComputeError: "unsupported result type: {}", kind),
     };
     polars_ensure!(status == 0, ComputeError: "Julia could not receive the result");
@@ -118,14 +147,38 @@ unsafe extern "C" fn dj_run(
     ctx: *mut c_void,
     emit: Emit,
 ) -> *mut c_char {
+    dj_run_v2(inputs, width, rows, steps, count, ctx, emit)
+}
+
+// Probe this symbol before sending post-summary steps. Their columns index
+// [group keys..., summaries...] rather than the input table.
+#[no_mangle]
+unsafe extern "C" fn dj_run_v2(
+    inputs: *const Input,
+    width: usize,
+    rows: usize,
+    steps: *const Step,
+    count: usize,
+    ctx: *mut c_void,
+    emit: Emit,
+) -> *mut c_char {
     let result = panic::catch_unwind(|| -> PolarsResult<()> {
-        let steps = slice::from_raw_parts(steps, count);
+        let steps = if count == 0 { &[] } else { slice::from_raw_parts(steps, count) };
+        let split = steps.iter().position(|s| s.op >= 18).unwrap_or(steps.len());
+        let (steps, post) = steps.split_at(split);
         // A count-only query needs the table height, not a Polars plan or input buffers.
         if width == 0 && !steps.is_empty() && steps.iter().all(|step| step.op == 13) {
             let rows = u32::try_from(rows)
                 .map_err(|_| polars_err!(ComputeError: "row count exceeds UInt32"))?;
+            let len = if post.is_empty() {
+                1
+            } else {
+                let cols =
+                    (0..steps.len()).map(|i| Column::new(i.to_string().into(), [rows])).collect();
+                post::rows(&DataFrame::new(1, cols)?, post)?.len()
+            };
             for i in 0..steps.len() {
-                let status = emit(ctx, i, 3, ptr::from_ref(&rows).cast(), 1, ptr::null(), 0);
+                let status = emit(ctx, i, 3, ptr::from_ref(&rows).cast(), len, ptr::null(), 0);
                 polars_ensure!(status == 0, ComputeError: "Julia could not receive the result");
             }
             return Ok(());
@@ -137,8 +190,10 @@ unsafe extern "C" fn dj_run(
             .map(|(i, x)| input(x, i.to_string().into(), rows))
             .collect::<PolarsResult<_>>()?;
         let data = query(DataFrame::new(rows, columns)?, steps)?;
+        let selected = if post.is_empty() { None } else { Some(post::rows(&data, post)?) };
+        let selected = selected.as_deref().filter(|r| r.len() != data.height() || !r.is_sorted());
         for (i, column) in data.columns().iter().enumerate() {
-            emit_column(ctx, emit, i, column)?;
+            emit_column(ctx, emit, i, column, selected)?;
         }
         Ok(())
     });

@@ -22,7 +22,7 @@ function literal_filter_parts(cond)
     Meta.isexpr(cond, :call, 3) || return nothing
     op, x, value = cond.args
     k = findfirst(==(op), comparisons)
-    !isnothing(k) && x isa Symbol && value isa Union{Int64,Float64} ? (k, x, value) : nothing
+    !isnothing(k) && x isa Symbol && x ∉ column_constants && value isa Union{Int64,Float64} ? (k, x, value) : nothing
 end
 
 function filter_expr(df, call)
@@ -84,9 +84,105 @@ function plan(block)
     (; inputs, steps, outputs)
 end
 
+# mean is also a DSL reduction when Statistics is not imported. n() and desc()
+# are DSL syntax, not calls into the caller. All other candidates need identity.
+function builtin_binding(name; stable=false)
+    binding = esc(name)
+    defined = Expr(:isdefined, binding)
+    f = name === :mean ? statistics_mean : getfield(Base, name)
+    test = :($defined && $binding === $(QuoteNode(f)))
+    if stable
+        scope = esc(:(@__MODULE__))
+        test = :($test && isconst($scope, $(QuoteNode(name))) && fieldcount(typeof(() -> $binding)) == 0)
+    end
+    name === :mean && !stable ? :(!$defined || $test) : test
+end
+
+function plan_bindings(calls; stable=false)
+    names = Symbol[]
+    for call in calls
+        if is_call(call, :filter)
+            push!(names, comparisons[first(filter_parts(call))])
+        elseif is_call(call, :summarise)
+            for arg in ordered_args(call)
+                f = first(last(arg.args).args)
+                f in reductions && push!(names, f)
+            end
+        end
+    end
+    reduce((a, b) -> :($a && $b), (builtin_binding(f; stable) for f in unique(names)); init=true)
+end
+
 function native_query(df, block)
     names, steps, outputs = plan(block)
     :(_run($df, $(QuoteNode(names)), $(QuoteNode(steps)), $(QuoteNode(outputs))))
+end
+
+# The caller truncates the plan at the last fully supported arrange.
+function append_order!(p, args)
+    isempty(args) && return false
+    for (i, arg) in enumerate(args)
+        desc = is_call(arg, :desc) && length(arg.args) == 2
+        name = desc ? arg.args[2] : arg
+        name isa Symbol || return false
+        col = findfirst(==(name), p.outputs)
+        isnothing(col) && return false
+        push!(p.steps, Step(i == 1 ? 30 : 31, col-1, desc, 0))
+    end
+    true
+end
+
+# Extend the existing summary plan only through an arrange: a trailing literal
+# filter alone exposes a view of the *unfiltered* parent and cannot be elided.
+function post_query(table, calls, start)
+    i = start
+    while i <= length(calls) && is_call(calls[i], :filter) && !isnothing(filter_parts(calls[i]))
+        i += 1
+    end
+    after_filters = i
+    i <= length(calls) && is_call(calls[i], :group_by) && (i += 1)
+    i < length(calls) && is_call(calls[i], :summarise) || return nothing
+    is_call(calls[i+1], :filter) || is_call(calls[i+1], :arrange) || return nothing
+    prefix = calls[start:i]
+    p = try
+        plan(Expr(:block, prefix...))
+    catch err
+        err isa ArgumentError || rethrow()
+        return nothing
+    end
+    last_arrange = last_step = 0
+    for j in i+1:length(calls)
+        call = calls[j]
+        if is_call(call, :filter) && !isnothing(filter_parts(call))
+            k, name, value = filter_parts(call)
+            col = findfirst(==(name), p.outputs)
+            isnothing(col) && break
+            push!(p.steps, value isa Int64 ? Step(17+k, col-1, value, 0) : Step(23+k, col-1, 0, value))
+        elseif is_call(call, :arrange) && length(call.args) > 1
+            append_order!(p, ordered_args(call)) || break
+            last_arrange, last_step = j, length(p.steps)
+        else
+            break
+        end
+    end
+    last_arrange == 0 && return nothing
+    resize!(p.steps, last_step)
+    segment = calls[start:last_arrange]
+    guard = plan_bindings(segment)
+    # A shadowed predicate can return a plain Julia table; the following
+    # summary/arrange is then eligible again, without repeating the predicate.
+    fallback = if start < after_filters
+        filtered = table_query(table, calls[start:after_filters-1]; post=false)
+        table_query(filtered, calls[after_filters:last_arrange])
+    else
+        table_query(table, segment; post=false)
+    end
+    step = :(if postptr[] != C_NULL && $guard && post_supported($table, $(QuoteNode(p)))
+                 run_native($table, $(QuoteNode(p.inputs)), $(QuoteNode(p.steps)), $(QuoteNode(p.outputs)), postptr[])
+             else
+                 $fallback
+             end)
+    step, last_arrange + 1
 end
 
 function mutation(arg)
@@ -224,11 +320,16 @@ function expand_query(df, block)
     fused(input) = isnothing(last_mutate) ? native_query(input, block) : mutate_query(input, calls, last_mutate)
     first_nonfilter = findfirst(c -> !is_call(c, :filter), calls)
     try
-        is_call(calls[first_nonfilter], :group_by) && return fused(:(plain_table($(esc(df)))))
         input = gensym(:input)
-        fast = fused(input)
+        groups = is_call(calls[first_nonfilter], :group_by)
+        fast = fused(groups ? :(plain_table($input)) : input)
+        guard = plan_bindings(calls; stable=!isnothing(last_mutate))
         return :(let $input = $(esc(df))
-                     $input isa GroupedDataFrame ? $(table_query(input, calls)) : $fast
+                     if $guard && ($groups || !($input isa GroupedDataFrame))
+                         $fast
+                     else
+                         $(table_query(input, calls))
+                     end
                  end)
     catch err
         err isa ArgumentError || rethrow()

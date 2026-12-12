@@ -32,6 +32,48 @@ function dense_summary(df, inputs, steps, outputs)
     DataFrame(columns, outputs; copycols=false)
 end
 
+# Validate column storage and comparison promotion without reading any row or
+# invoking user code. Other tables (including views) keep their original path.
+post_supported(table, p) = false
+function post_supported(df::DataFrame, p)
+    first_output = findfirst(s -> s.op >= 12, p.steps)
+    for s in p.steps
+        if s.op <= 17
+            s.op == 13 && continue
+            name = p.inputs[s.column+1]
+            hasproperty(df, name) || return false
+            col = df[!, name]
+            col isa Vector || return false
+            T = Base.nonmissingtype(eltype(col))
+            T === Int64 || T === Float64 || T === String || return false
+            if T === String
+                s.op == 12 || return false
+                # Pre-filter fusion may encode rows that Julia would never inspect.
+                first_output > 1 && !all(i -> isassigned(col, i), eachindex(col)) && return false
+            end
+            s.op < 12 && !exact_filter(T, s.op < 6, s.integer) && return false
+        else
+            i = Int(s.column) + 1
+            op = p.steps[first_output + i - 1].op
+            if op == 12
+                T = eltype(df[!, p.outputs[i]])
+                # missing is the largest encoded string rank, including in descending sorts.
+                T === Union{Missing,String} && s.op >= 30 && !iszero(s.integer) && return false
+                T = Base.nonmissingtype(T)
+            else
+                T = op == 13 ? UInt32 : Float64
+            end
+            s.op < 30 && (T === String || !exact_filter(T, s.op < 24, s.integer)) && return false
+        end
+    end
+    true
+end
+
+@inline function exact_filter(T, integer, value)
+    T === Float64 && return !integer || Float64(value) == value
+    integer && (T === Int64 || T === UInt32)
+end
+
 function _run(df::AbstractDataFrame, inputs, steps, outputs)
     if all(s -> 13 <= s.op <= 17, steps)
         out = dense_summary(df, inputs, steps, outputs)

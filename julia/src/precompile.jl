@@ -4,6 +4,7 @@
     macroexpand(@__MODULE__, :(@dplyr summarize(df; m = mean(a), s = sum(b, na_rm = true), n = n())))
     df = DataFrame(a=[1, 2], b=[3, 4])
     p = plan(:(summarise(m = mean(a), s = sum(b), n = n())))
+    precompile(post_supported, (DataFrame, typeof(p)))
     table_summary(df, p)
 end
 

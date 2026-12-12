@@ -197,7 +197,10 @@ function across_function(f, options, verb)
                 throw(ArgumentError("expected one na_rm option for $name"))
             merge!(options, nested)
         end
-        return :(AcrossReduction($(QuoteNode(name)), $(get(options, :na_rm, false))))
+        reduction = :(AcrossReduction($(QuoteNode(name)), $(get(options, :na_rm, false))))
+        f = esc(name)
+        fallback = haskey(options, :na_rm) ? :(x -> $f(x; na_rm=$(options[:na_rm]))) : f
+        return :($(builtin_binding(name)) ? $reduction : $fallback)
     end
     haskey(options, :na_rm) && throw(ArgumentError("na_rm requires a built-in reduction"))
     verb === :summarise && (f === :n || is_call(f, :n) && length(f.args) == 1) ? nothing : esc(f)
@@ -226,11 +229,19 @@ function across_summary_assignment(arg)
         op = first(rhs.args)
         args = ordered_args(rhs)
         cols = filter(x -> !Meta.isexpr(x, :kw), args)
-        length(cols) == 1 && only(cols) isa Symbol || throw(ArgumentError("expected $op(column)"))
-        opts = across_options(filter(x -> Meta.isexpr(x, :kw), args))
-        haskey(opts, :names) && throw(ArgumentError("names is only supported inside across"))
-        return :(Mutation($(QuoteNode(name)), $(QuoteNode(Symbol[only(cols)])),
-                          AcrossReduction($(QuoteNode(op)), $(get(opts, :na_rm, false))), false))
+        length(cols) == 1 && only(cols) isa Symbol || return mutation(arg)
+        na_rm = nothing
+        for opt in args
+            Meta.isexpr(opt, :kw) || continue
+            key, value = opt.args
+            key === :names && throw(ArgumentError("names is only supported inside across"))
+            key === :na_rm || return mutation(arg)
+            isnothing(na_rm) && value isa Bool || throw(ArgumentError("invalid or repeated across option: $opt"))
+            na_rm = value
+        end
+        builtin = :(Mutation($(QuoteNode(name)), $(QuoteNode(Symbol[only(cols)])),
+                             AcrossReduction($(QuoteNode(op)), $(something(na_rm, false))), false))
+        return :($(builtin_binding(op)) ? $builtin : $(mutation(arg)))
     end
     mutation(arg)
 end

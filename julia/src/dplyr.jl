@@ -41,6 +41,7 @@ include("inspect.jl")
 include("nest.jl")
 
 const runptr = Ref{Ptr{Cvoid}}(C_NULL)
+const postptr = Ref{Ptr{Cvoid}}(C_NULL)
 const freeptr = Ref{Ptr{Cvoid}}(C_NULL)
 const rankptr = Ref{Ptr{Cvoid}}(C_NULL)
 
@@ -49,6 +50,7 @@ function __init__()
     isfile(path) || error("dplyr native library not found: $path. Run julia julia/deps/build.jl from the repository root, or set DPLYR_JL_LIBRARY to a prebuilt library.")
     lib = dlopen(path)
     runptr[] = dlsym(lib, :dj_run)
+    postptr[] = dlsym_e(lib, :dj_run_v2)
     freeptr[] = dlsym(lib, :dj_free_error)
     rankptr[] = dlsym_e(lib, :dj_rank_strings)  # Older bundles can still use Julia ranks.
 end
@@ -299,13 +301,14 @@ function receive(ctx, i, kind, data, n, valid, offset)::Cint
     end
 end
 
-function run_native(df::AbstractDataFrame, names, steps, outputs)
+function run_native(df::AbstractDataFrame, names, steps, outputs, entry=runptr[])
     inputs = Input[]
     roots = Any[]
     out = Output(Vector{AbstractVector}(undef, length(outputs)), Any[nothing for _ in outputs], nothing)
     candidates = key_candidates(df, names, steps)
     for (i, name) in enumerate(names)
-        key_only = all(s -> s.column != i-1 || s.op in (12, 13), steps)
+        # Post-summary steps address output columns, not inputs.
+        key_only = all(s -> s.op >= 18 || s.column != i-1 || s.op in (12, 13), steps)
         x, levels = prepare(df[!, name], key_only, roots, candidates)
         push!(inputs, x)
         if !isnothing(levels)
@@ -314,7 +317,7 @@ function run_native(df::AbstractDataFrame, names, steps, outputs)
     end
     callback = @cfunction(receive, Cint, (Ptr{Cvoid}, Csize_t, UInt32, Ptr{Cvoid}, Csize_t, Ptr{UInt8}, Csize_t))
     err = GC.@preserve roots out begin
-        ccall(runptr[], Ptr{Cchar},
+        ccall(entry, Ptr{Cchar},
               (Ptr{Input}, Csize_t, Csize_t, Ptr{Step}, Csize_t, Ptr{Cvoid}, Ptr{Cvoid}),
               inputs, length(inputs), nrow(df), steps, length(steps), pointer_from_objref(out), callback)
     end

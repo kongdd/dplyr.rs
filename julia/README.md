@@ -92,9 +92,18 @@ sites = DataFrame(site=["A", "B"], basin=["north", "south"])
 
 **与 TidierData 的接口差异。** 不复刻逐动词宏、重导出、自动向量化或 `TidierData_set`；普通 Julia 函数用 `f.(x)` 逐元素调用，`f(x)` 接收整列。TidierData 的 `_by` 是其临时分组写法，本项目只在 `nest` 中接受这一拼法。
 
-**性能实测。** 10 万行十一项查询，R dplyr、TidierData.jl、dplyr.jl 的结果一致。dplyr.jl 首次执行均快于 TidierData，其中 `summarize`、`relocate` 的首次中位数也低于 R；稳定执行十项快于 TidierData；复杂查询另列对照。未测动词不作速度判断。[完整三方结果与复现命令](../bench/README.md#表操作10-万行三方对照)。
+**性能实测。** [三方基准与复现命令](../bench/README.md#表操作10-万行三方对照)分别列出 10 万行上的 11 项单动词和 4 条组合查询。首次执行计入解析、宏展开和编译，不含包加载和输入准备；稳定执行单列。
 
 **内存边界：**`mutate` 复制输入表；Rust 汇总只读取表达式引用的列。连续 `Vector{Int64}`、`Vector{Float64}` 原地借用；非连续视图和可缺测数值列才整理成连续缓冲，可缺测列另用每行 1 位的有效性掩码。`String` 只支持分组：每行存整数编码，不复制字符串内容。结果列由 Julia 持有，组装 `DataFrame` 时不再次复制。执行期间不可并发修改输入；筛选和分组自身仍需要工作内存。
+
+**连续执行。** 对支持的数值汇总，Rust 可以接着按数值常量筛选、按多列稳定排序，只将最终结果交回 Julia。例如：
+
+```julia
+@dplyr obs |> group_by(site) |> summarise(peak = maximum(Q)) |>
+    filter(peak > 0) |> arrange(desc(peak), site)
+```
+
+自定义函数仍由 Julia 调用，前后符合条件的步骤可以分别交给 Rust。若筛选结果需要保留原表视图、列类型不支持或动态库缺少 `dj_run_v2`，则沿用原路径，无需用户指定执行方式。
 
 同一张表反复按**字符串列**分组时，可提前编码一次：
 

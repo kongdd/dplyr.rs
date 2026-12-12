@@ -68,11 +68,19 @@ function local_by_expr(table, verb, args)
 end
 
 # Rebind the table once per verb: callers may supply an expression, not just a variable.
-function table_query(input, calls)
+function table_query(input, calls; post=true)
     table = gensym(:table)
     body = Expr(:block)
     i = 1
     while i <= length(calls)
+        if post
+            segment = post_query(table, calls, i)
+            if !isnothing(segment)
+                step, i = segment
+                push!(body.args, :($table = $step))
+                continue
+            end
+        end
         call = calls[i]
         i += 1
         # Group directly in Rust, even between Julia verbs; unsupported summaries stay in Julia.
@@ -84,7 +92,10 @@ function table_query(input, calls)
                 nothing
             end
             if !isnothing(summary)
-                push!(body.args, :($table = $summary))
+                keys = QuoteNode(Symbol[call.args[2:end]...])
+                fallback = across_expr(:(plain_table($table)), keys, :summarise, ordered_args(calls[i]))
+                guard = plan_bindings((calls[i],))
+                push!(body.args, :($table = $guard ? $summary : $fallback))
                 i += 1
                 continue
             end
@@ -139,7 +150,9 @@ function table_query(input, calls)
             :(regroup_like($result, $table))
         elseif verb === :summarise
             try
-                :(table_summary($table, $(QuoteNode(plan(call)))))
+                p = plan(call)
+                fallback = across_expr(:(plain_table($table)), :(group_keys($table)), verb, args)
+                :($(plan_bindings((call,))) ? table_summary($table, $(QuoteNode(p))) : $fallback)
             catch err
                 err isa ArgumentError || rethrow()
                 across_expr(:(plain_table($table)), :(group_keys($table)), verb, args)

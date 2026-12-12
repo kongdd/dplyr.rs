@@ -101,12 +101,13 @@ function expression_mutation(name, rhs, kernel=nothing)
 end
 
 function table_filter_expr(table, call, args)
-    if !isnothing(filter_parts(call))
-        result = filter_expr(:(plain_table($table)), call)
-        return :(regroup_like($result, $table))
-    end
     isempty(args) && return table
     fallback = :(regroup_like(filter_rows(plain_table($table), group_keys($table), $(filter_conditions(args))), $table))
+    parts = filter_parts(call)
+    if !isnothing(parts)
+        result = filter_expr(:(plain_table($table)), call)
+        return :($(builtin_binding(comparisons[first(parts)])) ? regroup_like($result, $table) : $fallback)
+    end
     length(args) == 1 || return fallback
     condition = args[1]
     predicate = unary_filter_parts(condition)
