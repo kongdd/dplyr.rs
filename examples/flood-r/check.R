@@ -9,7 +9,7 @@ suppressPackageStartupMessages({
   library(magrittr)
   library(floodr)
 })
-source("flood_divide.R")
+source("examples/flood_divide.R")
 source("examples/flood/fixtures.R")
 Sys.setenv(POLARS_MAX_THREADS = 1L, TZ = "UTC")
 setDTthreads(1L)

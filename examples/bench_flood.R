@@ -8,7 +8,7 @@ suppressPackageStartupMessages({
   library(glue)
   library(magrittr)
 })
-source("flood_divide.R")
+source("examples/flood_divide.R")
 source("examples/flood/fixtures.R")
 args <- commandArgs(TRUE)
 n <- if (length(args) >= 1) as.integer(args[1]) else 87600L

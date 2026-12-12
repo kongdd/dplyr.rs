@@ -31,7 +31,7 @@ readr::write_csv(out, "out.csv")
 
 ```sh
 cargo build --release -p dplyr-run
-Rscript runner/tests/compare.R /path/to/release/dplyr-run
+Rscript crates/runner/tests/compare.R /path/to/release/dplyr-run
 ```
 
 对照脚本读取同一份 [analysis.R](tests/fixtures/analysis.R)，使用 `dplyr` 和 `data.table` 执行，再逐列核对 Rust 的结果。

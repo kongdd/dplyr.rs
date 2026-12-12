@@ -7,7 +7,7 @@
 在 Rust 中使用接近 R 的 dplyr / data.table 写法：裸列名、命名赋值和连续管道。
 `R! { ... }` 在编译时展开为列式计算，底层使用 Polars，并补齐本库明确支持的 R 语义。
 
-如果已有普通 `.R` 脚本，可用 [`dplyr-run`](runner/README.md) 执行受支持的 dplyr 子集，无需安装 R。
+如果已有普通 `.R` 脚本，可用 [`dplyr-run`](crates/runner/README.md) 执行受支持的 dplyr 子集，无需安装 R。
 
 ## Julia：与 TidierData.jl 对照
 
@@ -102,7 +102,7 @@ let result = R! {
 `count()` 统计总行数（已有分组时按组统计）；`count(site, year)` 临时增加分组键，结果仍保留输入的分组。
 `wt` 对权重求和并忽略 NA/NaN；`sort = TRUE` 按计数降序，同值保持原顺序。
 默认结果列名从 `n` 开始，遇到同名分组键就追加 `n`；显式同名时用计数替换该键。
-`.drop = FALSE` 对普通分组键无影响；若分组键含 Polars `Categorical` 或 `Enum`，则明确报错，不会只返回已出现的分组。详见 [R 兼容说明](R_COMPAT.md#count)。
+`.drop = FALSE` 对普通分组键无影响；若分组键含 Polars `Categorical` 或 `Enum`，则明确报错，不会只返回已出现的分组。详见 [R 兼容说明](docs/R_COMPAT.md#count)。
 
 显式接口仍可用，如 `Frame::select`、`mutate`、`summarise`、`pipe`，便于动态构造查询。
 Rust 中可用 `frame.count(["site"])`，或用 `frame.count_with(["site"], options)` 传入 `CountOptions`。
@@ -128,7 +128,7 @@ Rust 中可用 `frame.count(["site"])`，或用 `frame.count_with(["site"], opti
   同一次 summarise 依赖前一结果时，拆成 summarise → mutate。
 - `NA/NULL` 不作通用表达式常量（`count` 的 `wt` 和 `name` 参数可写 `NULL`）；缺测输入使用 `None`。`&&/||`、比较链和未支持的函数会明确报错。
 
-完整操作对照和限制见 [R_COMPAT.md](R_COMPAT.md)。
+完整操作对照和限制见 [R_COMPAT.md](docs/R_COMPAT.md)。
 
 ## 验证
 

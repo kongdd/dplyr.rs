@@ -8,7 +8,7 @@ repository = "https://github.com/kongdd/dplyr.rs"
 readme = "README.md"
 
 [dependencies]
-dplyr-macros = { path = "macros", version = "0.1.0" }
+dplyr-macros = { path = "crates/macros", version = "0.1.0" }
 polars = { version = "=0.55.2", default-features = false, features = ["lazy", "semi_anti_join", "fmt", "cum_agg", "diff", "strings", "dtype-date", "dtype-datetime", "temporal", "concat_str"] }
 
 polars-io = { version = "=0.55.2", default-features = false, features = ["csv", "ipc"] }
@@ -37,5 +37,5 @@ name = "station_peaks"
 path = "paper/code/station_peaks.rs"
 
 [workspace]
-members = ["macros", "runner", "julia/native"]
+members = ["crates/macros", "crates/runner", "julia/native"]
 resolver = "2"

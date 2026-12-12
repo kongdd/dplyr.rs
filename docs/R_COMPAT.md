@@ -198,7 +198,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test -p dplyr-macros
 ```
 
-Rust 和 Julia 另从 [dplyr 上游测试](tests/testthat/README.md) 移植了适用的断言。
+Rust 和 Julia 另从 [dplyr 上游测试](../tests/testthat/README.md) 移植了适用的断言。
 分别用 `cargo test --test testthat` 和 `julia --project=julia julia/test/testthat.jl` 运行，无需 R。
 
 `tests/r_semantics.rs` 对照 **40 个真实 R 案例**，逐项检查单元格、NA/NaN/Inf、

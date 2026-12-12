@@ -1,8 +1,8 @@
-# 从仓库根目录运行：Rscript runner/tests/compare.R /path/to/dplyr-run
+# 从仓库根目录运行：Rscript crates/runner/tests/compare.R /path/to/dplyr-run
 args <- commandArgs(TRUE)
 stopifnot(length(args) == 1L)
 binary <- normalizePath(args[[1L]], mustWork = TRUE)
-fixtures <- normalizePath("runner/tests/fixtures", mustWork = TRUE)
+fixtures <- normalizePath("crates/runner/tests/fixtures", mustWork = TRUE)
 
 compare <- function() {
   work <- tempfile()
