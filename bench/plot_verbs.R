@@ -72,7 +72,8 @@ add_symbols <- function(defs) {
 }
 
 write_plot <- function(figure, path, n_tasks) {
-  svg <- svglite::stringSVG(print(figure), width = 15, height = 7.5, bg = "white")
+  # Reserve one inch per label, plus the y axis and legend.
+  svg <- svglite::stringSVG(print(figure), width = n_tasks + 3.5, height = 7.5, bg = "white")
   doc <- read_xml(as.character(svg))
   ns <- xml_ns(doc)
   defs <- xml_find_first(doc, ".//d1:defs", ns)
@@ -111,7 +112,8 @@ figure <- ggplot(data, aes(x, ms, colour = engine)) +
   ) +
   facet_wrap(~phase, ncol = 1, scales = "free_y", axes = "all_x") +
   scale_x_continuous(
-    breaks = seq_along(verbs), labels = verbs, limits = c(0.5, length(verbs) + 0.5)
+    breaks = seq_along(verbs), labels = verbs, limits = c(0.5, length(verbs) + 0.5),
+    expand = expansion(mult = 0)
   ) +
   scale_y_log10(
     breaks = scales::breaks_log(n = 5),

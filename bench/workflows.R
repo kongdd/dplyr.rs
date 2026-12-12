@@ -80,6 +80,8 @@ code <- switch(case,
   annual_peaks = "{ peaks <- d |> group_by(year) |> summarise(peak = max(wind));
     d |> inner_join(peaks, by = 'year') |> filter(wind == peak) |>
     distinct(year, name, peak) |> arrange(desc(peak), year, name) }",
+  strong_winds = "d |> rename(wind_kt = wind) |> filter(wind_kt >= 64) |>
+    select(year, name, wind_kt)",
   airquality = "d |> filter(Temp >= 80, Ozone > 15) |> group_by(Month) |>
     summarise(rows = n(), average = mean(Ozone), peak = max(Ozone))",
   flights = "d |> filter(dep_delay > 15) |> group_by(carrier, origin) |>

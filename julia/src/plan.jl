@@ -132,14 +132,18 @@ function append_order!(p, args)
     true
 end
 
-# Extend the existing summary plan only through an arrange: a trailing literal
-# filter alone exposes a view of the *unfiltered* parent and cannot be elided.
-function post_query(table, calls, start)
-    i = start
+function after_literal_filters(calls, i)
     while i <= length(calls) && is_call(calls[i], :filter) && !isnothing(filter_parts(calls[i]))
         i += 1
     end
-    after_filters = i
+    i
+end
+
+# Extend the existing summary plan only through an arrange: a trailing literal
+# filter alone exposes a view of the *unfiltered* parent and cannot be elided.
+function post_query(table, calls, start)
+    after_filters = after_literal_filters(calls, start)
+    i = after_filters
     i <= length(calls) && is_call(calls[i], :group_by) && (i += 1)
     i < length(calls) && is_call(calls[i], :summarise) || return nothing
     is_call(calls[i+1], :filter) || is_call(calls[i+1], :arrange) || return nothing

@@ -12,7 +12,9 @@ end
     df = DataFrame(label=["a", "b"], value=[1.0, 2.0], score=Union{Missing,Float64}[1.0, missing])
     df[[2, 1], :]
     # A row filter returns an indexed view, not a DataFrame.
-    arrange_table(view(df, [2, 1], :), ((:label, false),))
+    rows = view(df, [2, 1], :)
+    arrange_table(rows, ((:label, false),))
+    select_table(rows, SelectionSpec[(false, :label, nothing)], false)
     order_expr(:table, :arrange, Any[:key])
     order_expr(:(view(table, :, :)), :arrange, Any[:key])
 end
@@ -35,6 +37,7 @@ precompile(expression_mutation, (Symbol, Expr))
 precompile(filter_condition, (Expr,))
 precompile(unary_filter_parts, (Expr,))
 precompile(filter_rows, (DataFrame, Vector{Symbol}, Vector{Mutation}))
+precompile(borrowable_columns, (DataFrame,))
 precompile(summarise_mutations, (DataFrame, Vector{Symbol}, Vector{Mutation}, Bool))
 for K in (Int, String), A in (Int, Float64), B in (Int, Float64)
     precompile(join_filter_rows, (Vector{K}, Vector{K}, Vector{A}, Vector{B}))

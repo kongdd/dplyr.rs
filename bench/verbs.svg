@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080.00pt" height="540.00pt" viewBox="0 0 1080.00 540.00">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1404.00pt" height="540.00pt" viewBox="0 0 1404.00 540.00">
   <g class="svglite">
     <defs>
       <style type="text/css"><![CDATA[
@@ -39,326 +39,343 @@
     </defs>
     <rect width="100%" height="100%" style="stroke: none; fill: #FFFFFF;"/>
     <defs>
-      <clipPath id="cpMC4wMHwxMDgwLjAwfDAuMDB8NTQwLjAw">
-        <rect x="0.00" y="0.00" width="1080.00" height="540.00"/>
+      <clipPath id="cpMC4wMHwxNDA0LjAwfDAuMDB8NTQwLjAw">
+        <rect x="0.00" y="0.00" width="1404.00" height="540.00"/>
       </clipPath>
     </defs>
-    <g clip-path="url(#cpMC4wMHwxMDgwLjAwfDAuMDB8NTQwLjAw)">
-      <rect x="0.00" y="0.00" width="1080.00" height="540.00" style="stroke-width: 1.36; stroke: #FFFFFF; fill: #FFFFFF;"/>
+    <g clip-path="url(#cpMC4wMHwxNDA0LjAwfDAuMDB8NTQwLjAw)">
+      <rect x="0.00" y="0.00" width="1404.00" height="540.00" style="stroke-width: 1.36; stroke: #FFFFFF; fill: #FFFFFF;"/>
     </g>
     <defs>
-      <clipPath id="cpNTcuNjl8OTQxLjcxfDg2LjEwfDI0OS42OA==">
-        <rect x="57.69" y="86.10" width="884.02" height="163.57"/>
+      <clipPath id="cpNjMuOTF8MTI2NS43MXw4Ni4xMHwyNDkuNjg=">
+        <rect x="63.91" y="86.10" width="1201.80" height="163.57"/>
       </clipPath>
     </defs>
-    <g clip-path="url(#cpNTcuNjl8OTQxLjcxfDg2LjEwfDI0OS42OA==)">
-      <rect x="57.69" y="86.10" width="884.02" height="163.57" style="stroke-width: 1.36; stroke: none; fill: #FFFFFF;"/>
-      <polyline points="57.69,238.34 941.71,238.34 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="57.69,202.62 941.71,202.62 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="57.69,166.91 941.71,166.91 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="57.69,131.20 941.71,131.20 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="57.69,95.49 941.71,95.49 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="71.08,249.68 71.08,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="97.87,249.68 97.87,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="151.45,249.68 151.45,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="205.03,249.68 205.03,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="258.60,249.68 258.60,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="312.18,249.68 312.18,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="365.76,249.68 365.76,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="419.33,249.68 419.33,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="472.91,249.68 472.91,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="526.49,249.68 526.49,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="580.06,249.68 580.06,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="633.64,249.68 633.64,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="687.22,249.68 687.22,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="740.80,249.68 740.80,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="794.37,249.68 794.37,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="847.95,249.68 847.95,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="901.53,249.68 901.53,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="928.31,249.68 928.31,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="57.69,227.59 941.71,227.59 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="57.69,191.88 941.71,191.88 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="57.69,156.16 941.71,156.16 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="57.69,120.45 941.71,120.45 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="124.66,249.68 124.66,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="178.24,249.68 178.24,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="231.81,249.68 231.81,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="285.39,249.68 285.39,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="338.97,249.68 338.97,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="392.54,249.68 392.54,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="446.12,249.68 446.12,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="499.70,249.68 499.70,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="553.28,249.68 553.28,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="606.85,249.68 606.85,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="660.43,249.68 660.43,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="714.01,249.68 714.01,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="767.58,249.68 767.58,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="821.16,249.68 821.16,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="874.74,249.68 874.74,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <line x1="687.22" y1="249.68" x2="687.22" y2="86.10" style="stroke-width: 1.36; stroke: #7F7F7F; stroke-dasharray: 7.24,7.24; stroke-linecap: butt;"/>
-      <use x="106.94" y="204.18" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="160.52" y="185.82" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="214.1" y="202.63" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="267.68" y="203.96" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="321.25" y="203.11" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="374.83" y="196.1" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="428.41" y="203.51" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="481.98" y="188.65" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="535.56" y="197.6" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="589.14" y="194.98" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="642.71" y="221.19" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="117.66" y="115.32" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="171.24" y="103.6" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="224.81" y="122.74" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="278.39" y="115.7" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="331.97" y="119.85" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="385.54" y="112.55" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="439.12" y="127.91" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="492.7" y="96.86" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="546.28" y="114.14" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="599.85" y="109.58" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="653.43" y="144.53" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="128.38" y="202.58" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="181.95" y="179.84" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="235.53" y="187.76" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="289.11" y="214.72" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="342.68" y="183.24" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="396.26" y="208.02" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="449.84" y="230.2" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="503.41" y="181.01" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="556.99" y="196.28" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="610.57" y="176.51" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="664.15" y="204.77" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="696.29" y="190.84" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="749.87" y="185" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="803.45" y="186.28" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="857.02" y="150.55" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="707.01" y="97.27" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="760.58" y="96.12" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="814.16" y="91.58" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="867.74" y="102.61" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="717.72" y="191.83" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="771.3" y="188.5" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="824.88" y="187.33" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="878.45" y="157.93" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <rect x="57.69" y="86.10" width="884.02" height="163.57" style="stroke-width: 1.36; stroke: #333333;"/>
+    <g clip-path="url(#cpNjMuOTF8MTI2NS43MXw4Ni4xMHwyNDkuNjg=)">
+      <rect x="63.91" y="86.10" width="1201.80" height="163.57" style="stroke-width: 1.36; stroke: none; fill: #FFFFFF;"/>
+      <polyline points="63.91,237.63 1265.71,237.63 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="63.91,201.82 1265.71,201.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="63.91,166.01 1265.71,166.01 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="63.91,130.20 1265.71,130.20 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="63.91,94.39 1265.71,94.39 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="63.91,249.68 63.91,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="139.02,249.68 139.02,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="214.13,249.68 214.13,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="289.25,249.68 289.25,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="364.36,249.68 364.36,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="439.47,249.68 439.47,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="514.58,249.68 514.58,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="589.70,249.68 589.70,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="664.81,249.68 664.81,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="739.92,249.68 739.92,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="815.03,249.68 815.03,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="890.15,249.68 890.15,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="965.26,249.68 965.26,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="1040.37,249.68 1040.37,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="1115.48,249.68 1115.48,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="1190.60,249.68 1190.60,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="1265.71,249.68 1265.71,86.10 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="63.91,226.85 1265.71,226.85 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="63.91,191.04 1265.71,191.04 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="63.91,155.23 1265.71,155.23 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="63.91,119.42 1265.71,119.42 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="101.46,249.68 101.46,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="176.58,249.68 176.58,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="251.69,249.68 251.69,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="326.80,249.68 326.80,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="401.91,249.68 401.91,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="477.03,249.68 477.03,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="552.14,249.68 552.14,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="627.25,249.68 627.25,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="702.36,249.68 702.36,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="777.48,249.68 777.48,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="852.59,249.68 852.59,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="927.70,249.68 927.70,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="1002.81,249.68 1002.81,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="1077.93,249.68 1077.93,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="1153.04,249.68 1153.04,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="1228.15,249.68 1228.15,86.10 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <line x1="890.15" y1="249.68" x2="890.15" y2="86.10" style="stroke-width: 1.36; stroke: #7F7F7F; stroke-dasharray: 7.24,7.24; stroke-linecap: butt;"/>
+      <use x="79.44" y="201.9" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="154.55" y="181.01" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="229.67" y="198.06" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="304.78" y="200.86" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="379.89" y="201.39" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="455" y="194.73" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="530.12" y="202.99" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="605.23" y="187.83" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="680.34" y="196.96" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="755.45" y="194.95" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="830.57" y="220.5" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="94.46" y="113.67" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="169.58" y="101.37" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="244.69" y="120.86" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="319.8" y="114.05" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="394.91" y="121.83" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="470.03" y="113.87" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="545.14" y="126.64" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="620.25" y="96.9" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="695.36" y="112.71" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="770.48" y="108.56" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="845.59" y="145.18" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="109.49" y="201.01" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="184.6" y="176.15" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="259.71" y="186.75" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="334.82" y="210.88" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="409.94" y="202.71" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="485.05" y="207.04" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="560.16" y="230.2" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="635.27" y="180.14" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="710.39" y="195.11" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="785.5" y="176.11" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="860.61" y="204.38" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="905.68" y="189.43" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="980.79" y="183.84" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="1055.9" y="185.24" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="1131.02" y="193.62" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="1206.13" y="149.92" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="920.7" y="95.88" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="995.81" y="94.81" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="1070.93" y="91.58" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="1146.04" y="104.07" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="1221.15" y="102.14" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="935.72" y="191.61" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="1010.84" y="186.92" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="1085.95" y="187.82" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="1161.06" y="146.2" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="1236.18" y="157.19" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <rect x="1158.82" y="143.95" width="18.49" height="18.49" style="stroke-width: 1.42; stroke: #C52227;"/>
+      <rect x="63.91" y="86.10" width="1201.80" height="163.57" style="stroke-width: 1.36; stroke: #333333;"/>
     </g>
-    <g clip-path="url(#cpMC4wMHwxMDgwLjAwfDAuMDB8NTQwLjAw)">
+    <g clip-path="url(#cpMC4wMHwxNDA0LjAwfDAuMDB8NTQwLjAw)">
 </g>
     <defs>
-      <clipPath id="cpNTcuNjl8OTQxLjcxfDI5NC44Mnw0NTguMzk=">
-        <rect x="57.69" y="294.82" width="884.02" height="163.57"/>
+      <clipPath id="cpNjMuOTF8MTI2NS43MXwyOTQuODJ8NDU4LjM5">
+        <rect x="63.91" y="294.82" width="1201.80" height="163.57"/>
       </clipPath>
     </defs>
-    <g clip-path="url(#cpNTcuNjl8OTQxLjcxfDI5NC44Mnw0NTguMzk=)">
-      <rect x="57.69" y="294.82" width="884.02" height="163.57" style="stroke-width: 1.36; stroke: none; fill: #FFFFFF;"/>
-      <polyline points="57.69,457.29 941.71,457.29 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="57.69,419.50 941.71,419.50 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="57.69,381.71 941.71,381.71 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="57.69,343.93 941.71,343.93 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="57.69,306.14 941.71,306.14 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="71.08,458.39 71.08,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="97.87,458.39 97.87,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="151.45,458.39 151.45,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="205.03,458.39 205.03,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="258.60,458.39 258.60,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="312.18,458.39 312.18,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="365.76,458.39 365.76,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="419.33,458.39 419.33,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="472.91,458.39 472.91,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="526.49,458.39 526.49,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="580.06,458.39 580.06,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="633.64,458.39 633.64,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="687.22,458.39 687.22,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="740.80,458.39 740.80,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="794.37,458.39 794.37,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="847.95,458.39 847.95,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="901.53,458.39 901.53,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="928.31,458.39 928.31,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
-      <polyline points="57.69,445.92 941.71,445.92 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="57.69,408.13 941.71,408.13 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="57.69,370.34 941.71,370.34 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="57.69,332.55 941.71,332.55 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="124.66,458.39 124.66,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="178.24,458.39 178.24,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="231.81,458.39 231.81,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="285.39,458.39 285.39,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="338.97,458.39 338.97,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="392.54,458.39 392.54,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="446.12,458.39 446.12,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="499.70,458.39 499.70,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="553.28,458.39 553.28,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="606.85,458.39 606.85,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="660.43,458.39 660.43,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="714.01,458.39 714.01,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="767.58,458.39 767.58,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="821.16,458.39 821.16,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <polyline points="874.74,458.39 874.74,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
-      <line x1="687.22" y1="458.39" x2="687.22" y2="294.82" style="stroke-width: 1.36; stroke: #7F7F7F; stroke-dasharray: 7.24,7.24; stroke-linecap: butt;"/>
-      <use x="106.94" y="380.02" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="160.52" y="350.83" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="214.1" y="386.42" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="267.68" y="387.04" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="321.25" y="379.92" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="374.83" y="355.79" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="428.41" y="390.25" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="481.98" y="346.2" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="535.56" y="357.85" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="589.14" y="345.84" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="642.71" y="372" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="117.66" y="383.21" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="171.24" y="362.2" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="224.81" y="392.32" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="278.39" y="434.61" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="331.97" y="393.01" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="385.54" y="329.13" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="439.12" y="392.81" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="492.7" y="361.42" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="546.28" y="363.4" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="599.85" y="349.86" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="653.43" y="373.42" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="128.38" y="384.35" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="181.95" y="362.37" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="235.53" y="392.52" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="289.11" y="438.92" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="342.68" y="392.23" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="396.26" y="369.57" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="449.84" y="395.72" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="503.41" y="362.17" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="556.99" y="365.33" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="610.57" y="354.56" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="664.15" y="394.26" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="696.29" y="356.33" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="749.87" y="343.35" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="803.45" y="347.84" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="857.02" y="300.3" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <use x="707.01" y="392.91" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="760.58" y="376.26" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="814.16" y="378.5" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="867.74" y="330.79" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <use x="717.72" y="411.86" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="771.3" y="376.63" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="824.88" y="392.61" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <use x="878.45" y="331.08" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <rect x="340.44" y="389.98" width="18.49" height="18.49" style="stroke-width: 1.42; stroke: #C52227;"/>
-      <rect x="57.69" y="294.82" width="884.02" height="163.57" style="stroke-width: 1.36; stroke: #333333;"/>
+    <g clip-path="url(#cpNjMuOTF8MTI2NS43MXwyOTQuODJ8NDU4LjM5)">
+      <rect x="63.91" y="294.82" width="1201.80" height="163.57" style="stroke-width: 1.36; stroke: none; fill: #FFFFFF;"/>
+      <polyline points="63.91,457.23 1265.71,457.23 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="63.91,419.66 1265.71,419.66 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="63.91,382.08 1265.71,382.08 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="63.91,344.51 1265.71,344.51 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="63.91,306.94 1265.71,306.94 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="63.91,458.39 63.91,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="139.02,458.39 139.02,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="214.13,458.39 214.13,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="289.25,458.39 289.25,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="364.36,458.39 364.36,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="439.47,458.39 439.47,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="514.58,458.39 514.58,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="589.70,458.39 589.70,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="664.81,458.39 664.81,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="739.92,458.39 739.92,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="815.03,458.39 815.03,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="890.15,458.39 890.15,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="965.26,458.39 965.26,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="1040.37,458.39 1040.37,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="1115.48,458.39 1115.48,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="1190.60,458.39 1190.60,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="1265.71,458.39 1265.71,294.82 " style="stroke-width: 0.68; stroke: #F0F0F0; stroke-linecap: butt;"/>
+      <polyline points="63.91,445.92 1265.71,445.92 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="63.91,408.35 1265.71,408.35 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="63.91,370.77 1265.71,370.77 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="63.91,333.20 1265.71,333.20 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="63.91,295.63 1265.71,295.63 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="101.46,458.39 101.46,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="176.58,458.39 176.58,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="251.69,458.39 251.69,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="326.80,458.39 326.80,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="401.91,458.39 401.91,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="477.03,458.39 477.03,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="552.14,458.39 552.14,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="627.25,458.39 627.25,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="702.36,458.39 702.36,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="777.48,458.39 777.48,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="852.59,458.39 852.59,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="927.70,458.39 927.70,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="1002.81,458.39 1002.81,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="1077.93,458.39 1077.93,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="1153.04,458.39 1153.04,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <polyline points="1228.15,458.39 1228.15,294.82 " style="stroke-width: 1.36; stroke: #EBEBEB; stroke-linecap: butt;"/>
+      <line x1="890.15" y1="458.39" x2="890.15" y2="294.82" style="stroke-width: 1.36; stroke: #7F7F7F; stroke-dasharray: 7.24,7.24; stroke-linecap: butt;"/>
+      <use x="79.44" y="380.31" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="154.55" y="349.86" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="229.67" y="386.33" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="304.78" y="386.07" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="379.89" y="388.33" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="455" y="356.97" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="530.12" y="390.04" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="605.23" y="346.43" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="680.34" y="357.39" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="755.45" y="348.89" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="830.57" y="373.09" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="94.46" y="395.62" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="169.58" y="364.2" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="244.69" y="392.69" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="319.8" y="433.43" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="394.91" y="401.84" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="470.03" y="330.2" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="545.14" y="401.02" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="620.25" y="361.44" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="695.36" y="363.23" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="770.48" y="351.26" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="845.59" y="372.66" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="109.49" y="394.73" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="184.6" y="368.71" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="259.71" y="404.39" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="334.82" y="438.92" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="409.94" y="400.39" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="485.05" y="369.41" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="560.16" y="396.45" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="635.27" y="361.55" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="710.39" y="365.99" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="785.5" y="355.21" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="860.61" y="399.21" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="905.68" y="355.38" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="980.79" y="342.78" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="1055.9" y="349.07" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="1131.02" y="368.91" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="1206.13" y="300.3" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <use x="920.7" y="402.88" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="995.81" y="376.8" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="1070.93" y="377.06" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="1146.04" y="400.09" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="1221.15" y="331.73" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <use x="935.72" y="415.5" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="1010.84" y="376.37" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="1085.95" y="393.08" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="1161.06" y="413.67" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <use x="1236.18" y="331.73" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <rect x="1008.59" y="374.13" width="18.49" height="18.49" style="stroke-width: 1.42; stroke: #C52227;"/>
+      <rect x="107.24" y="392.49" width="18.49" height="18.49" style="stroke-width: 1.42; stroke: #C52227;"/>
+      <rect x="557.92" y="394.20" width="18.49" height="18.49" style="stroke-width: 1.42; stroke: #C52227;"/>
+      <rect x="407.69" y="398.15" width="18.49" height="18.49" style="stroke-width: 1.42; stroke: #C52227;"/>
+      <rect x="63.91" y="294.82" width="1201.80" height="163.57" style="stroke-width: 1.36; stroke: #333333;"/>
     </g>
-    <g clip-path="url(#cpMC4wMHwxMDgwLjAwfDAuMDB8NTQwLjAw)">
+    <g clip-path="url(#cpMC4wMHwxNDA0LjAwfDAuMDB8NTQwLjAw)">
 </g>
     <defs>
-      <clipPath id="cpNTcuNjl8OTQxLjcxfDI3My4yOXwyOTQuODI=">
-        <rect x="57.69" y="273.29" width="884.02" height="21.53"/>
+      <clipPath id="cpNjMuOTF8MTI2NS43MXwyNzMuMjl8Mjk0Ljgy">
+        <rect x="63.91" y="273.29" width="1201.80" height="21.53"/>
       </clipPath>
     </defs>
-    <g clip-path="url(#cpNTcuNjl8OTQxLjcxfDI3My4yOXwyOTQuODI=)">
-      <text x="63.27" y="288.06" style="font-size: 11.20px; font-weight: bold;fill: #1A1A1A; font-family: &quot;Arial&quot;;" textLength="105.62px" lengthAdjust="spacingAndGlyphs">Repeated execution</text>
+    <g clip-path="url(#cpNjMuOTF8MTI2NS43MXwyNzMuMjl8Mjk0Ljgy)">
+      <text x="69.49" y="288.06" style="font-size: 11.20px; font-weight: bold;fill: #1A1A1A; font-family: &quot;Arial&quot;;" textLength="105.62px" lengthAdjust="spacingAndGlyphs">Repeated execution</text>
     </g>
-    <g clip-path="url(#cpMC4wMHwxMDgwLjAwfDAuMDB8NTQwLjAw)">
+    <g clip-path="url(#cpMC4wMHwxNDA0LjAwfDAuMDB8NTQwLjAw)">
 </g>
     <defs>
-      <clipPath id="cpNTcuNjl8OTQxLjcxfDY0LjU4fDg2LjEw">
-        <rect x="57.69" y="64.58" width="884.02" height="21.53"/>
+      <clipPath id="cpNjMuOTF8MTI2NS43MXw2NC41OHw4Ni4xMA==">
+        <rect x="63.91" y="64.58" width="1201.80" height="21.53"/>
       </clipPath>
     </defs>
-    <g clip-path="url(#cpNTcuNjl8OTQxLjcxfDY0LjU4fDg2LjEw)">
-      <text x="63.27" y="79.35" style="font-size: 11.20px; font-weight: bold;fill: #1A1A1A; font-family: &quot;Arial&quot;;" textLength="79.53px" lengthAdjust="spacingAndGlyphs">First execution</text>
+    <g clip-path="url(#cpNjMuOTF8MTI2NS43MXw2NC41OHw4Ni4xMA==)">
+      <text x="69.49" y="79.35" style="font-size: 11.20px; font-weight: bold;fill: #1A1A1A; font-family: &quot;Arial&quot;;" textLength="79.53px" lengthAdjust="spacingAndGlyphs">First execution</text>
     </g>
-    <g clip-path="url(#cpMC4wMHwxMDgwLjAwfDAuMDB8NTQwLjAw)">
-      <polyline points="124.66,461.88 124.66,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="178.24,461.88 178.24,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="231.81,461.88 231.81,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="285.39,461.88 285.39,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="338.97,461.88 338.97,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="392.54,461.88 392.54,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="446.12,461.88 446.12,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="499.70,461.88 499.70,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="553.28,461.88 553.28,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="606.85,461.88 606.85,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="660.43,461.88 660.43,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="714.01,461.88 714.01,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="767.58,461.88 767.58,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="821.16,461.88 821.16,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="874.74,461.88 874.74,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <text x="124.66" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="34.19px" lengthAdjust="spacingAndGlyphs">mutate</text>
-      <text x="178.24" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="32.94px" lengthAdjust="spacingAndGlyphs">across</text>
-      <text x="231.81" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="29.22px" lengthAdjust="spacingAndGlyphs">select</text>
-      <text x="285.39" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="54.67px" lengthAdjust="spacingAndGlyphs">summarize</text>
-      <text x="338.97" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="37.91px" lengthAdjust="spacingAndGlyphs">rename</text>
-      <text x="392.54" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="38.53px" lengthAdjust="spacingAndGlyphs">arrange</text>
-      <text x="446.12" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="39.78px" lengthAdjust="spacingAndGlyphs">relocate</text>
-      <text x="499.70" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="27.36px" lengthAdjust="spacingAndGlyphs">count</text>
-      <text x="553.28" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="46.62px" lengthAdjust="spacingAndGlyphs">group_by</text>
-      <text x="606.85" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="38.55px" lengthAdjust="spacingAndGlyphs">left_join</text>
-      <text x="660.43" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="50.97px" lengthAdjust="spacingAndGlyphs">bind_rows</text>
-      <text x="714.01" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="37.92px" lengthAdjust="spacingAndGlyphs">species</text>
-      <text x="767.58" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="52.20px" lengthAdjust="spacingAndGlyphs">hurricanes</text>
-      <text x="821.16" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="69.64px" lengthAdjust="spacingAndGlyphs">annual_peaks</text>
-      <text x="874.74" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="28.59px" lengthAdjust="spacingAndGlyphs">huber</text>
-      <polyline points="124.66,253.16 124.66,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="178.24,253.16 178.24,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="231.81,253.16 231.81,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="285.39,253.16 285.39,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="338.97,253.16 338.97,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="392.54,253.16 392.54,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="446.12,253.16 446.12,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="499.70,253.16 499.70,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="553.28,253.16 553.28,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="606.85,253.16 606.85,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="660.43,253.16 660.43,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="714.01,253.16 714.01,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="767.58,253.16 767.58,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="821.16,253.16 821.16,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="874.74,253.16 874.74,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <text x="124.66" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="34.19px" lengthAdjust="spacingAndGlyphs">mutate</text>
-      <text x="178.24" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="32.94px" lengthAdjust="spacingAndGlyphs">across</text>
-      <text x="231.81" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="29.22px" lengthAdjust="spacingAndGlyphs">select</text>
-      <text x="285.39" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="54.67px" lengthAdjust="spacingAndGlyphs">summarize</text>
-      <text x="338.97" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="37.91px" lengthAdjust="spacingAndGlyphs">rename</text>
-      <text x="392.54" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="38.53px" lengthAdjust="spacingAndGlyphs">arrange</text>
-      <text x="446.12" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="39.78px" lengthAdjust="spacingAndGlyphs">relocate</text>
-      <text x="499.70" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="27.36px" lengthAdjust="spacingAndGlyphs">count</text>
-      <text x="553.28" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="46.62px" lengthAdjust="spacingAndGlyphs">group_by</text>
-      <text x="606.85" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="38.55px" lengthAdjust="spacingAndGlyphs">left_join</text>
-      <text x="660.43" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="50.97px" lengthAdjust="spacingAndGlyphs">bind_rows</text>
-      <text x="714.01" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="37.92px" lengthAdjust="spacingAndGlyphs">species</text>
-      <text x="767.58" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="52.20px" lengthAdjust="spacingAndGlyphs">hurricanes</text>
-      <text x="821.16" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="69.64px" lengthAdjust="spacingAndGlyphs">annual_peaks</text>
-      <text x="874.74" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="28.59px" lengthAdjust="spacingAndGlyphs">huber</text>
-      <text x="51.41" y="231.59" text-anchor="end" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="6.22px" lengthAdjust="spacingAndGlyphs">1</text>
-      <text x="51.41" y="195.88" text-anchor="end" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="12.44px" lengthAdjust="spacingAndGlyphs">10</text>
-      <text x="51.41" y="160.17" text-anchor="end" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="18.66px" lengthAdjust="spacingAndGlyphs">100</text>
-      <text x="51.41" y="124.46" text-anchor="end" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="27.98px" lengthAdjust="spacingAndGlyphs">1,000</text>
-      <polyline points="54.20,227.59 57.69,227.59 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="54.20,191.88 57.69,191.88 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="54.20,156.16 57.69,156.16 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="54.20,120.45 57.69,120.45 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <text x="51.41" y="449.92" text-anchor="end" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="21.77px" lengthAdjust="spacingAndGlyphs">0.01</text>
-      <text x="51.41" y="412.14" text-anchor="end" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="21.77px" lengthAdjust="spacingAndGlyphs">0.10</text>
-      <text x="51.41" y="374.35" text-anchor="end" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="21.77px" lengthAdjust="spacingAndGlyphs">1.00</text>
-      <text x="51.41" y="336.56" text-anchor="end" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="27.98px" lengthAdjust="spacingAndGlyphs">10.00</text>
-      <polyline points="54.20,445.92 57.69,445.92 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="54.20,408.13 57.69,408.13 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="54.20,370.34 57.69,370.34 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <polyline points="54.20,332.55 57.69,332.55 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
-      <text x="499.70" y="488.55" text-anchor="middle" style="font-size: 14.00px; font-family: &quot;Arial&quot;;" textLength="61.45px" lengthAdjust="spacingAndGlyphs">Operation</text>
+    <g clip-path="url(#cpMC4wMHwxNDA0LjAwfDAuMDB8NTQwLjAw)">
+      <polyline points="101.46,461.88 101.46,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="176.58,461.88 176.58,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="251.69,461.88 251.69,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="326.80,461.88 326.80,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="401.91,461.88 401.91,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="477.03,461.88 477.03,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="552.14,461.88 552.14,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="627.25,461.88 627.25,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="702.36,461.88 702.36,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="777.48,461.88 777.48,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="852.59,461.88 852.59,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="927.70,461.88 927.70,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="1002.81,461.88 1002.81,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="1077.93,461.88 1077.93,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="1153.04,461.88 1153.04,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="1228.15,461.88 1228.15,458.39 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <text x="101.46" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="34.19px" lengthAdjust="spacingAndGlyphs">mutate</text>
+      <text x="176.58" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="32.94px" lengthAdjust="spacingAndGlyphs">across</text>
+      <text x="251.69" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="29.22px" lengthAdjust="spacingAndGlyphs">select</text>
+      <text x="326.80" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="54.67px" lengthAdjust="spacingAndGlyphs">summarize</text>
+      <text x="401.91" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="37.91px" lengthAdjust="spacingAndGlyphs">rename</text>
+      <text x="477.03" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="38.53px" lengthAdjust="spacingAndGlyphs">arrange</text>
+      <text x="552.14" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="39.78px" lengthAdjust="spacingAndGlyphs">relocate</text>
+      <text x="627.25" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="27.36px" lengthAdjust="spacingAndGlyphs">count</text>
+      <text x="702.36" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="46.62px" lengthAdjust="spacingAndGlyphs">group_by</text>
+      <text x="777.48" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="38.55px" lengthAdjust="spacingAndGlyphs">left_join</text>
+      <text x="852.59" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="50.97px" lengthAdjust="spacingAndGlyphs">bind_rows</text>
+      <text x="927.70" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="37.92px" lengthAdjust="spacingAndGlyphs">species</text>
+      <text x="1002.81" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="52.20px" lengthAdjust="spacingAndGlyphs">hurricanes</text>
+      <text x="1077.93" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="69.64px" lengthAdjust="spacingAndGlyphs">annual_peaks</text>
+      <text x="1153.04" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="65.89px" lengthAdjust="spacingAndGlyphs">strong_winds</text>
+      <text x="1228.15" y="472.68" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="28.59px" lengthAdjust="spacingAndGlyphs">huber</text>
+      <polyline points="101.46,253.16 101.46,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="176.58,253.16 176.58,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="251.69,253.16 251.69,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="326.80,253.16 326.80,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="401.91,253.16 401.91,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="477.03,253.16 477.03,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="552.14,253.16 552.14,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="627.25,253.16 627.25,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="702.36,253.16 702.36,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="777.48,253.16 777.48,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="852.59,253.16 852.59,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="927.70,253.16 927.70,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="1002.81,253.16 1002.81,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="1077.93,253.16 1077.93,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="1153.04,253.16 1153.04,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="1228.15,253.16 1228.15,249.68 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <text x="101.46" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="34.19px" lengthAdjust="spacingAndGlyphs">mutate</text>
+      <text x="176.58" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="32.94px" lengthAdjust="spacingAndGlyphs">across</text>
+      <text x="251.69" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="29.22px" lengthAdjust="spacingAndGlyphs">select</text>
+      <text x="326.80" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="54.67px" lengthAdjust="spacingAndGlyphs">summarize</text>
+      <text x="401.91" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="37.91px" lengthAdjust="spacingAndGlyphs">rename</text>
+      <text x="477.03" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="38.53px" lengthAdjust="spacingAndGlyphs">arrange</text>
+      <text x="552.14" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="39.78px" lengthAdjust="spacingAndGlyphs">relocate</text>
+      <text x="627.25" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="27.36px" lengthAdjust="spacingAndGlyphs">count</text>
+      <text x="702.36" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="46.62px" lengthAdjust="spacingAndGlyphs">group_by</text>
+      <text x="777.48" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="38.55px" lengthAdjust="spacingAndGlyphs">left_join</text>
+      <text x="852.59" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="50.97px" lengthAdjust="spacingAndGlyphs">bind_rows</text>
+      <text x="927.70" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="37.92px" lengthAdjust="spacingAndGlyphs">species</text>
+      <text x="1002.81" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="52.20px" lengthAdjust="spacingAndGlyphs">hurricanes</text>
+      <text x="1077.93" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="69.64px" lengthAdjust="spacingAndGlyphs">annual_peaks</text>
+      <text x="1153.04" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="65.89px" lengthAdjust="spacingAndGlyphs">strong_winds</text>
+      <text x="1228.15" y="263.97" text-anchor="middle" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="28.59px" lengthAdjust="spacingAndGlyphs">huber</text>
+      <text x="57.63" y="230.86" text-anchor="end" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="6.22px" lengthAdjust="spacingAndGlyphs">1</text>
+      <text x="57.63" y="195.05" text-anchor="end" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="12.44px" lengthAdjust="spacingAndGlyphs">10</text>
+      <text x="57.63" y="159.24" text-anchor="end" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="18.66px" lengthAdjust="spacingAndGlyphs">100</text>
+      <text x="57.63" y="123.43" text-anchor="end" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="27.98px" lengthAdjust="spacingAndGlyphs">1,000</text>
+      <polyline points="60.42,226.85 63.91,226.85 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="60.42,191.04 63.91,191.04 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="60.42,155.23 63.91,155.23 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="60.42,119.42 63.91,119.42 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <text x="57.63" y="449.92" text-anchor="end" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="21.77px" lengthAdjust="spacingAndGlyphs">0.01</text>
+      <text x="57.63" y="412.35" text-anchor="end" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="21.77px" lengthAdjust="spacingAndGlyphs">0.10</text>
+      <text x="57.63" y="374.78" text-anchor="end" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="21.77px" lengthAdjust="spacingAndGlyphs">1.00</text>
+      <text x="57.63" y="337.21" text-anchor="end" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="27.98px" lengthAdjust="spacingAndGlyphs">10.00</text>
+      <text x="57.63" y="299.64" text-anchor="end" style="font-size: 11.20px;fill: #333333; font-family: &quot;Arial&quot;;" textLength="34.20px" lengthAdjust="spacingAndGlyphs">100.00</text>
+      <polyline points="60.42,445.92 63.91,445.92 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="60.42,408.35 63.91,408.35 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="60.42,370.77 63.91,370.77 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="60.42,333.20 63.91,333.20 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <polyline points="60.42,295.63 63.91,295.63 " style="stroke-width: 1.36; stroke: #333333; stroke-linecap: butt;"/>
+      <text x="664.81" y="488.55" text-anchor="middle" style="font-size: 14.00px; font-family: &quot;Arial&quot;;" textLength="61.45px" lengthAdjust="spacingAndGlyphs">Operation</text>
       <text transform="translate(17.00,272.25) rotate(-90)" text-anchor="middle" style="font-size: 14.00px; font-family: &quot;Arial&quot;;" textLength="160.98px" lengthAdjust="spacingAndGlyphs">Median elapsed time (ms)</text>
-      <rect x="955.66" y="229.38" width="117.37" height="85.73" style="stroke-width: 1.36; stroke: none; fill: #FFFFFF;"/>
-      <text x="962.63" y="247.85" style="font-size: 14.00px; font-weight: bold; font-family: &quot;Arial&quot;;" textLength="103.42px" lengthAdjust="spacingAndGlyphs">Implementation</text>
-      <rect x="962.63" y="256.30" width="17.28" height="17.28" style="stroke-width: 1.36; stroke: none; fill: #FFFFFF;"/>
-      <use x="964.27" y="257.94" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
-      <rect x="962.63" y="273.58" width="17.28" height="17.28" style="stroke-width: 1.36; stroke: none; fill: #FFFFFF;"/>
-      <use x="964.27" y="275.22" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
-      <rect x="962.63" y="290.86" width="17.28" height="17.28" style="stroke-width: 1.36; stroke: none; fill: #FFFFFF;"/>
-      <use x="964.27" y="292.5" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
-      <text x="986.88" y="268.94" style="font-size: 11.20px; font-family: &quot;Arial&quot;;" textLength="35.42px" lengthAdjust="spacingAndGlyphs">R dplyr</text>
-      <text x="986.88" y="286.22" style="font-size: 11.20px; font-family: &quot;Arial&quot;;" textLength="59.23px" lengthAdjust="spacingAndGlyphs">TidierData.jl</text>
-      <text x="986.88" y="303.50" style="font-size: 11.20px; font-family: &quot;Arial&quot;;" textLength="31.69px" lengthAdjust="spacingAndGlyphs">dplyr.jl</text>
-      <text x="57.69" y="39.54" style="font-size: 14.00px; font-family: &quot;Arial&quot;;" textLength="360.89px" lengthAdjust="spacingAndGlyphs">Lower is faster (log scales). Red boxes mark dplyr.jl times:</text>
-      <text x="57.69" y="54.66" style="font-size: 14.00px; font-family: &quot;Arial&quot;;" textLength="480.31px" lengthAdjust="spacingAndGlyphs">First: at least 10× R dplyr time. Repeated: slower than R dplyr or TidierData.jl.</text>
-      <text x="57.69" y="19.01" style="font-size: 16.80px; font-weight: bold; font-family: &quot;Arial&quot;;" textLength="315.53px" lengthAdjust="spacingAndGlyphs">Single verbs (left) and workflows (right)</text>
-      <text x="57.69" y="506.48" style="font-size: 11.20px; font-family: &quot;Arial&quot;;" textLength="455.66px" lengthAdjust="spacingAndGlyphs">Apple M5 Max · 1 thread · Single verbs: 100,000 rows, 3 fresh processes / 21 repeated runs</text>
-      <text x="57.69" y="518.58" style="font-size: 11.20px; font-family: &quot;Arial&quot;;" textLength="515.09px" lengthAdjust="spacingAndGlyphs">Workflows: 5 fresh processes / 41 repeated runs · real data: 87 characters or 20,778 storm observations</text>
-      <text x="57.69" y="530.67" style="font-size: 11.20px; font-family: &quot;Arial&quot;;" textLength="295.89px" lengthAdjust="spacingAndGlyphs">Huber regression: 365,000 synthetic store-day observations</text>
+      <rect x="1279.66" y="229.38" width="117.37" height="85.73" style="stroke-width: 1.36; stroke: none; fill: #FFFFFF;"/>
+      <text x="1286.63" y="247.85" style="font-size: 14.00px; font-weight: bold; font-family: &quot;Arial&quot;;" textLength="103.42px" lengthAdjust="spacingAndGlyphs">Implementation</text>
+      <rect x="1286.63" y="256.30" width="17.28" height="17.28" style="stroke-width: 1.36; stroke: none; fill: #FFFFFF;"/>
+      <use x="1288.27" y="257.94" width="14" height="14" fill="#2169AE" xlink:href="#r-logo"/>
+      <rect x="1286.63" y="273.58" width="17.28" height="17.28" style="stroke-width: 1.36; stroke: none; fill: #FFFFFF;"/>
+      <use x="1288.27" y="275.22" width="14" height="14" fill="#CB3C33" xlink:href="#julia-dots"/>
+      <rect x="1286.63" y="290.86" width="17.28" height="17.28" style="stroke-width: 1.36; stroke: none; fill: #FFFFFF;"/>
+      <use x="1288.27" y="292.5" width="14" height="14" fill="#00785E" xlink:href="#julia-dots"/>
+      <text x="1310.88" y="268.94" style="font-size: 11.20px; font-family: &quot;Arial&quot;;" textLength="35.42px" lengthAdjust="spacingAndGlyphs">R dplyr</text>
+      <text x="1310.88" y="286.22" style="font-size: 11.20px; font-family: &quot;Arial&quot;;" textLength="59.23px" lengthAdjust="spacingAndGlyphs">TidierData.jl</text>
+      <text x="1310.88" y="303.50" style="font-size: 11.20px; font-family: &quot;Arial&quot;;" textLength="31.69px" lengthAdjust="spacingAndGlyphs">dplyr.jl</text>
+      <text x="63.91" y="39.54" style="font-size: 14.00px; font-family: &quot;Arial&quot;;" textLength="360.89px" lengthAdjust="spacingAndGlyphs">Lower is faster (log scales). Red boxes mark dplyr.jl times:</text>
+      <text x="63.91" y="54.66" style="font-size: 14.00px; font-family: &quot;Arial&quot;;" textLength="480.31px" lengthAdjust="spacingAndGlyphs">First: at least 10× R dplyr time. Repeated: slower than R dplyr or TidierData.jl.</text>
+      <text x="63.91" y="19.01" style="font-size: 16.80px; font-weight: bold; font-family: &quot;Arial&quot;;" textLength="315.53px" lengthAdjust="spacingAndGlyphs">Single verbs (left) and workflows (right)</text>
+      <text x="63.91" y="506.48" style="font-size: 11.20px; font-family: &quot;Arial&quot;;" textLength="455.66px" lengthAdjust="spacingAndGlyphs">Apple M5 Max · 1 thread · Single verbs: 100,000 rows, 3 fresh processes / 21 repeated runs</text>
+      <text x="63.91" y="518.58" style="font-size: 11.20px; font-family: &quot;Arial&quot;;" textLength="515.09px" lengthAdjust="spacingAndGlyphs">Workflows: 5 fresh processes / 41 repeated runs · real data: 87 characters or 20,778 storm observations</text>
+      <text x="63.91" y="530.67" style="font-size: 11.20px; font-family: &quot;Arial&quot;;" textLength="295.89px" lengthAdjust="spacingAndGlyphs">Huber regression: 365,000 synthetic store-day observations</text>
     </g>
   </g>
 </svg>

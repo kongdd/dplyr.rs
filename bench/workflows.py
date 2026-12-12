@@ -12,7 +12,12 @@ from statistics import median
 
 from run import ENV, HERE, JULIA, once, output
 
-EXAMPLES = {"species": "starwars", "hurricanes": "storms", "annual_peaks": "storms"}
+EXAMPLES = {
+    "species": "starwars",
+    "hurricanes": "storms",
+    "annual_peaks": "storms",
+    "strong_winds": "storms",
+}
 HOLDOUT = ("flight_delays", "flight_peaks")
 TEXT = {"carrier", "origin", "species", "name", "sex"}
 

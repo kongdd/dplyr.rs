@@ -60,11 +60,10 @@ end
 
 function selection_spec(arg, verb)
     if Meta.isexpr(arg, :kw, 2)
-        verb in (:select, :rename) || throw(ArgumentError("unexpected selector option in $verb: $arg"))
+        verb === :select || throw(ArgumentError("unexpected selector option in $verb: $arg"))
         new, old = arg.args
         return :(false, $(QuoteNode(selection_name(old))), $(QuoteNode(selection_name(new))))
     end
-    verb === :rename && throw(ArgumentError("expected new = old in rename: $arg"))
     if arg isa Integer && arg < 0
         return :(true, $(-arg), nothing)
     end
@@ -78,15 +77,51 @@ const SelectionSpec = Tuple{Bool,Any,Union{Nothing,Symbol}}
 selection_specs(args, verb) = Expr(:ref, SelectionSpec, map(a -> selection_spec(a, verb), args)...)
 selection_columns(df, specs) = first.(selected_columns(df, specs))
 
-function select_expr(table, verb::Symbol, args)
+# A plain projection copies its output. Until then literal comparisons only read
+# columns through views. Never lend columns to selectors that can call user code.
+function plain_projection(call)
+    is_call(call, :rename) && return true
+    is_call(call, :select) || return false
+    all(a -> a isa Union{Symbol,String,Int} || Meta.isexpr(a, :kw, 2), ordered_args(call))
+end
+
+function projection_borrow(table, calls, i)
+    plain_projection(calls[i-1]) || return false
+    j = after_literal_filters(calls, i)
+    j <= length(calls) && plain_projection(calls[j]) || return false
+    guard = plan_bindings(calls[i:j-1])
+    :($guard && borrowable_columns($table))
+end
+
+function borrowable_columns(df)
+    df isa DataFrame && isempty(metadatakeys(df)) && isempty(colmetadatakeys(df)) || return false
+    for col in eachcol(df)
+        col isa Vector{<:Union{Missing,Bool,Base.BitInteger,Base.IEEEFloat,String}} || return false
+    end
+    true
+end
+
+function select_expr(table, verb::Symbol, args, borrow)
     if verb === :rename_with
         isempty(args) && throw(ArgumentError("expected rename_with(function, [columns...])"))
         specs = selection_specs(args[2:end], verb)
         return :(rename_with_table($table, $(esc(first(args))), $specs))
     end
+    if verb === :rename
+        pairs = Pair{Symbol,Symbol}[]
+        for arg in args
+            Meta.isexpr(arg, :kw, 2) || throw(ArgumentError("expected new = old in rename: $arg"))
+            new, old = arg.args
+            push!(pairs, selection_name(old) => selection_name(new))
+        end
+        # Only targets outside the source set can collide with untouched columns.
+        # Leave duplicate diagnostics to the runtime path, after checking sources.
+        sources, targets = first.(pairs), last.(pairs)
+        checks = allunique(sources) && allunique(targets) ? setdiff(targets, sources) : nothing
+        return :(rename_table($table, $(QuoteNode(pairs)), $(QuoteNode(checks)), $borrow))
+    end
     specs = selection_specs(args, verb)
-    verb === :rename && return :(rename_table($table, $specs))
-    :(select_table($table, $specs))
+    :(select_table($table, $specs, $borrow))
 end
 
 function selected_columns(df, specs)
@@ -112,13 +147,19 @@ function selected_columns(df, specs)
     [source => something(alias, source) for (source, alias) in selected]
 end
 
-function rename_table(table, specs)
+function rename_table(table, pairs, checks=nothing, borrow=false)
     df = plain_table(table)
-    for (_, source, _) in specs
+    for (source, _) in pairs
         hasproperty(df, source) || throw(ArgumentError("unknown column: $source"))
     end
+    if !isnothing(checks) && !(table isa GroupedDataFrame)
+        any(c -> hasproperty(df, c), checks) && throw(ArgumentError("duplicate output column name in rename"))
+        out = borrow ? copy(df; copycols=false) : copy(df)
+        return rename!(out, pairs)
+    end
+
     aliases = Dict{Symbol,Symbol}()
-    for (_, source, alias) in specs
+    for (source, alias) in pairs
         haskey(aliases, source) && throw(ArgumentError("column renamed more than once: $source"))
         aliases[source] = alias
     end
@@ -131,10 +172,11 @@ end
 function rename_with_table(table, f, specs)
     df = plain_table(table)
     cols = isempty(specs) ? propertynames(df) : selection_columns(df, specs)
-    rename_table(table, [(false, col, selection_name(f(String(col)))) for col in cols])
+    pairs = Pair{Symbol,Symbol}[col => selection_name(f(String(col))) for col in cols]
+    rename_table(table, pairs)
 end
 
-function select_table(table, specs)
+function select_table(table, specs, borrow)
     df, keys = plain_table(table), group_keys(table)
     projection = selected_columns(df, specs)
     required, outkeys = Pair{Symbol,Symbol}[], Symbol[]
@@ -151,5 +193,5 @@ function select_table(table, specs)
     allunique(last(p) for p in projection) || throw(ArgumentError("duplicate output column name in select"))
     # An N×0 projection would silently become 0×0 and make a subsequent count() wrong.
     isempty(projection) && nrow(df) > 0 && throw(ArgumentError("DataFrames cannot retain rows without columns"))
-    regroup(select(df, projection), outkeys, drop_policy(table))
+    regroup(select(df, projection; copycols=!borrow), outkeys, drop_policy(table))
 end

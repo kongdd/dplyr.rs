@@ -1,3 +1,43 @@
+@testset "intermediate projections" begin
+    df = DataFrame(g=[2, 1, 2, 1], x=Union{Missing,Float64}[3, missing, NaN, 2], y=[4, 5, 6, 7])
+    original = copy(df)
+    out = @dplyr df |> rename(v=x) |> filter(v > 0) |> select(g, a=v, b=v)
+    @test out == DataFrame(g=[2, 1], a=[3., 2.], b=[3., 2.])
+    out.a[1] = out.g[1] = 0
+    @test out.b[1] == 3 && isequal(df, original)
+
+    dup = @dplyr df |> select(a=y, b=y) |> rename(b=a, a=b) |> select(a, b)
+    dup.a[1] = 0
+    @test dup.b == df.y == original.y
+    rows = @dplyr df |> select(g, y) |> filter(g == 1) |> filter(y > 5) |> select(result=y)
+    @test rows == DataFrame(result=[7])
+    rows.result[1] = 0
+    @test isequal(df, original)
+    @test nrow(@dplyr df |> rename(z=y) |> filter(z > 10) |> select(z)) == 0
+
+    # A terminal filter can return a view, and a dynamic selector can retain a column.
+    last = @dplyr df |> rename(z=y) |> filter(z > 4)
+    last.z[1] = 0
+    held = Any[]
+    remember(x) = (push!(held, x); true)
+    @dplyr df |> rename(z=y) |> select(where(remember))
+    held[1][1] = 0
+    @test isequal(df, original)
+
+    # A shadowed comparison can change the input while the filter is running.
+    let source = copy(df), seen = Int[], (>) = (a, b) -> (push!(seen, a); source.y .= 0; a < b)
+        kept = @dplyr source |> rename(z=y) |> filter(z > 6) |> select(z)
+        @test seen == original.y && kept.z == [4, 5]
+    end
+
+    grouped = groupby(df, :g; sort=true)[[2]]
+    sub = @dplyr grouped |> rename(k=g) |> select(y)
+    @test groupcols(sub) == [:k] && parent(sub) == DataFrame(k=[2, 2], y=[4, 6])
+    tagged = colmetadata!(copy(df), :g, "id", "group"; style=:note)
+    res = @dplyr tagged |> rename(k=g) |> select(k)
+    @test colmetadata(res, :k, "id") == "group"
+end
+
 @testset "select and rename" begin
     df = DataFrame(g=["b", "a", "b"], h=[2, 1, 3], x=[30, 10, 20], y=[7, 8, 9])
     original = copy(df)
@@ -30,6 +70,12 @@
     unchanged = @dplyr df rename()
     @test unchanged == df == original
     @test unchanged.x !== df.x
+
+    cycle = @dplyr df rename(y=x, g=y, x=g, h=h)
+    @test cycle == DataFrame(x=df.g, h=df.h, y=df.x, g=df.y)
+    @test_throws ArgumentError("duplicate output column name in rename") (@dplyr df rename(z=x, z=y))
+    @test_throws ArgumentError("duplicate output column name in rename") (@dplyr df rename(z=x, x=y, h=g))
+    @test_throws ArgumentError("duplicate output column name in rename") (@dplyr df rename_with(_ -> "z", x, y))
 
     renamed_view = @dplyr view(df, 2:3, :) rename(z=x)
     @test renamed_view.z == [10, 20]
@@ -72,5 +118,12 @@
     @test !dplyr.drop_policy(swapped_group)
     parent(renamed).x[1] = 0
     @test groupcols(grouped) == [:g, :h]
+
+    tagged = metadata!(copy(df), "source", "select"; style=:note)
+    colmetadata!(tagged, :x, "unit", "m"; style=:note)
+    moved = @dplyr tagged rename(y=x, x=y)
+    @test metadata(moved, "source") == "select"
+    @test colmetadata(moved, :y, "unit") == "m"
+    @test propertynames(tagged) == propertynames(df)
     @test df == original
 end

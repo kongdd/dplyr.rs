@@ -119,6 +119,14 @@ elseif workload == "annual_peaks"
             @arrange(desc(peak), year, name)
         end
     end"""
+elseif workload == "strong_winds"
+    engine == "dplyr" ? """@dplyr d |> rename(wind_kt=wind) |>
+        filter(wind_kt >= 64) |> select(year, name, wind_kt)""" :
+        """@chain d begin
+            @rename(wind_kt = wind)
+            @filter(wind_kt >= 64)
+            @select(year, name, wind_kt)
+        end"""
 elseif workload == "flight_delays"
     engine == "dplyr" ? """@dplyr d |> filter(!isnan(dep_delay)) |> group_by(origin, carrier) |>
         summarise(rows = n(), average = mean(dep_delay)) |>
