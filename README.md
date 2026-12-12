@@ -18,6 +18,8 @@
 - **待对齐 R dplyr**：单次 `across` 应用多个函数，以及连接的默认重名后缀。参见[逐项清单](julia/README.md#与-tidierdatajl-对照)。
 - **性能**：10 万行、十一项同语义查询，dplyr.jl 首次执行快于 R dplyr、TidierData.jl 的分别有 **10/11**、**11/11** 项，本轮稳定执行的 **11/11** 项均低于两者，但 `mutate` 多轮复测未见稳定优势。[三方绝对耗时与复现命令](bench/README.md#表操作10-万行三方对照)。
 
+[库存补货模拟](bench/README.md#蒙特卡洛模拟库存补货策略)展示了在分组查询中运行自定义 Julia 数值循环的收益。对 120 个模拟商品做同语义查询（单线程），dplyr.jl 首次用时 **0.37 秒**，向量化 R dplyr **1.74 秒**，TidierData.jl **2.06 秒**。稳定执行时，两种 Julia 实现均约 **0.10 秒**，R 为 **1.73 秒**。
+
 ![R dplyr、TidierData.jl 与 dplyr.jl 的首次及稳定耗时：左侧为 10 万行上的 11 项单动词，右侧为 5 项工作流（4 项真实数据案例及 1 项模拟数据 Huber 回归）](bench/verbs.svg)
 
 ## 使用

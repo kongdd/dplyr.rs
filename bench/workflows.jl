@@ -29,7 +29,11 @@ function read_fixture(path)
     end
 end
 
-if workload == "pbc"
+workload == "inventory" && include("inventory.jl")
+if workload == "inventory"
+    d = read_inventory(path)
+    mode == "verify" && check_inventory()
+elseif workload == "pbc"
     d = read_fixture(joinpath(path, "pbcseq.csv"))
     const patients = read_fixture(joinpath(path, "pbc.csv"))
 else
@@ -68,7 +72,12 @@ function huber_slope(temperature::AbstractVector{Float64}, y::AbstractVector{Flo
     error("Huber fit did not converge")
 end
 
-code = if workload == "huber"
+code = if workload == "inventory"
+    engine == "dplyr" ? """inventory_table(@dplyr d |> group_by(sku) |>
+        summarise(policy = inventory_policy(demand)))""" :
+        """inventory_table(sort!(@chain(d, @group_by(sku),
+                        @summarize(policy = ~inventory_policy(demand))), :sku))"""
+elseif workload == "huber"
     engine == "dplyr" ? """@dplyr d |> group_by(store) |>
         summarise(slope = huber_slope(temperature, sales))""" :
         """sort!(@chain(d, @group_by(store),

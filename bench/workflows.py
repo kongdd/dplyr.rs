@@ -34,7 +34,7 @@ def result(cmd, path):
     return header, [tuple(map(cell, header, row)) for row in rows]
 
 
-def measure(workload, path, reps, label=None, baseline=None):
+def measure(workload, path, reps, label=None, baseline=None, *, warm_reps=41):
     label = label or workload
     r = ["Rscript", "--vanilla", HERE / "workflows.R", workload]
     julia = [*JULIA, HERE / "workflows.jl"]
@@ -62,7 +62,6 @@ def measure(workload, path, reps, label=None, baseline=None):
             results[j].append(once(commands[j], path))
     for name, cmd, results_for_engine in zip(names, commands, results):
         _, first, rss = zip(*results_for_engine)
-        warm_reps = 41
         warm = output(cmd, "warm", path, warm_reps).splitlines()
         assert len(warm) == warm_reps
         print(f"| {label} | {name} | {median(first):.3f} | "
@@ -93,10 +92,26 @@ def write_sales(path):
                 writer.writerow((store, f"{temperature:.2f}", f"{sales:.2f}"))
 
 
+def write_demand(path):
+    rng = random.Random(2026)
+    daily_factors = [1.2 if day % 7 >= 5 else 1.0 for day in range(90)]
+    with path.open("wb") as stream:
+        for _ in range(120):
+            baseline = rng.randint(7, 25)
+            demand = bytearray()
+            for _ in range(256):
+                level = baseline * rng.uniform(0.75, 1.30)
+                noise = math.sqrt(level)
+                demand.extend(max(0, round(rng.gauss(level * factor, noise)))
+                              for factor in daily_factors)
+            stream.write(demand)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", choices=("all", "flights", "mutate", "examples", *EXAMPLES,
-                                           "holdout", *HOLDOUT, "pbc", "huber"), default="all")
+                                           "holdout", *HOLDOUT, "pbc", "huber", "inventory"),
+                        default="all")
     parser.add_argument("--reps", type=int, default=7)
     parser.add_argument("--flight-copies", type=int, nargs="+", default=[1])
     parser.add_argument("--fixtures", type=Path, help="directory containing the selected datasets as CSV")
@@ -113,6 +128,8 @@ if __name__ == "__main__":
         fixtures = args.fixtures or scratch
         if args.fixtures is None and args.case == "huber":
             write_sales(fixtures / "sales.csv")
+        elif args.fixtures is None and args.case == "inventory":
+            write_demand(fixtures / "demand.bin")
         elif args.fixtures is None:
             if args.case == "pbc":
                 mode = "prepare_pbc"
@@ -124,6 +141,9 @@ if __name__ == "__main__":
             print("| 数据 | 实现 | 首次执行（ms） | 稳定执行（ms） | 进程峰值 RSS（MiB） |", flush=True)
         if args.case == "huber":
             measure("huber", fixtures / "sales.csv", reps, baseline=args.baseline_project)
+        if args.case == "inventory":
+            measure("inventory", fixtures / "demand.bin", reps,
+                    baseline=args.baseline_project, warm_reps=15)
         if args.case == "pbc":
             measure("pbc", fixtures, reps, baseline=args.baseline_project)
         if args.case == "all":

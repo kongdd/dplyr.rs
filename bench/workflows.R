@@ -31,7 +31,12 @@ if (args[1] %in% c("prepare", "prepare_examples")) {
 suppressPackageStartupMessages(library(dplyr))
 case <- args[1]
 mode <- args[2]
-if (case == "pbc") {
+if (case == "inventory") {
+  script <- sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE))
+  source(file.path(dirname(script), "inventory.R"))
+  d <- read_inventory(args[3])
+  if (mode == "verify") check_inventory()
+} else if (case == "pbc") {
   d <- read.csv(file.path(args[3], "pbcseq.csv"))
   patients <- read.csv(file.path(args[3], "pbc.csv"))
 } else {
@@ -68,6 +73,8 @@ if (case == "huber" && mode == "verify") {
 }
 
 code <- switch(case,
+  inventory = "d |> group_by(sku) |> summarise(policy = list(inventory_policy(demand))) |>
+    inventory_table()",
   huber = "d |> group_by(store) |> summarise(slope = huber_slope(temperature, sales))",
   pbc = "d |> filter(day > 0, !is.na(chol), !is.na(platelet)) |>
     inner_join(patients, by = 'id') |> group_by(stage, sex) |>
