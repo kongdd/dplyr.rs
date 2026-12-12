@@ -137,6 +137,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace --all-targets
 ```
 
+[dplyr 功能测试覆盖表](tests/testthat/COVERAGE.md)逐项列出 Rust、Julia 已测行为及缺口。按上游索引整理的 94 项本地功能中，45 项至少有一端做过直接测试，尚无一项核实了全部上游场景。
+
 测试包括 40 个真实 R 对照案例，并覆盖接口边界、宏前端和解析器。
 对照检查单元格、NA/NaN/Inf、行列顺序和分组元数据；允许数值存储宽度不同，有限浮点数
 使用容差比较。参考输出已保存，正常测试不需要安装 R。Windows、macOS 和 Linux 运行同一套 CI。

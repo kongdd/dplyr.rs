@@ -284,7 +284,8 @@ impl Frame {
                     return Err(error("reserved internal column name"));
                 }
                 let mut expr = expr.resolve(&schema(&mut plan, marker)?)?;
-                if !keys.is_empty() {
+                // 直接传入的常量按整表长度校验，不在各组内重复展开。
+                if !keys.is_empty() && !matches!(expr, pl::Expr::Literal(_)) {
                     expr = expr.over(keys.iter().map(pl::col).collect::<Vec<_>>())?;
                 }
                 plan = plan.with_column(expr.alias(name));

@@ -43,7 +43,7 @@ end
 
 - `select`、`across` 和宽长转换共用选列规则，支持列名、`x:y`、`c(x, y)`、`everything()`、`where(...)`、`starts_with`、`ends_with`、`contains` 和 `matches`。`select(new=old)` 选列时改名；`rename` 与 `rename_with` 不改列序。非空表若不保留任何列，`select` 报错：DataFrames 无法表示有行无列的表。
 - `group_by(a, b)` 建立或替换分组，`add=true` 追加，`ungroup()` 解除。`across` 用于 `mutate`、`transmute` 或 `summarise`；每次对每个所选列调用一个函数，自动选择时排除分组键。`transmute` 只保留分组键和新计算的列。
-- `count()` 统计总行数，`count(a, b)` 临时增加计数键，再恢复输入的分组；计算键（如 `count(odd = isodd.(x))`）在未分组的输入上求值。`wt` 指定权重列，求和时跳过 `missing` 和 `NaN`；`sort=true` 按结果降序。默认输出列名为 `n`，与分组键冲突则依次用 `nn`、`nnn`。`drop=false`（R 的 `.drop = FALSE`）保留分类列的未观测水平；也可从前面的 `group_by(...; drop=false)` 继承。
+- `tally()` 按现有分组计数，汇总后去掉最后一层分组。`count()` 保留原有分组，`count(a, b)` 临时增加计数键，再恢复输入的分组；计算键（如 `count(odd = isodd.(x))`）在未分组的输入上求值。`wt` 指定权重列，求和时跳过 `missing` 和 `NaN`；`sort=true` 按结果降序。默认输出列名为 `n`，与分组键冲突则依次用 `nn`、`nnn`。`drop=false`（R 的 `.drop = FALSE`）保留分类列的未观测水平；也可从前面的 `group_by(...; drop=false)` 继承。
 
 ### 取极值行与去重
 
@@ -59,7 +59,7 @@ end
 
 dplyr.jl 以 R dplyr 为语义基准，保留 Julia 的 `@dplyr` 语法。[TidierData.jl v0.17.2](https://github.com/TidierOrg/TidierData.jl/tree/v0.17.2) 用于功能与性能对照；它导出的 44 个表动词名（含 `summarise` / `summarize`）均可在 `@dplyr` 内调用，但不以兼容其宏语法或重导出为目标。
 
-**已实现的表动词**
+**已实现的表动词**（与 R dplyr 的差异见[功能测试覆盖表](../tests/testthat/COVERAGE.md)）
 
 | 功能 | `@dplyr` 动词 |
 |---|---|

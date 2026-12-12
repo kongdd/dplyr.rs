@@ -22,7 +22,11 @@ pub fn join_left(x: &DataFrame, y: &DataFrame, by: &str) -> PolarsResult<DataFra
 
 /// 保留右表全部行；匹配行按左表顺序输出，随后追加右表未匹配行。
 pub fn join_right(x: &DataFrame, y: &DataFrame, by: &str) -> PolarsResult<DataFrame> {
-    join(x, y, by, JoinType::Right)
+    let mut out = join(x, y, by, JoinType::Right)?;
+    // Polars 保留右表的键，dplyr 则按左表列序放回合并后的键。
+    let key = out.drop_in_place(by)?;
+    out.insert_column(x.try_get_column_index(by)?, key)?;
+    Ok(out)
 }
 
 /// 按闭区间筛选行，并在左侧附上区间表中除边界以外的列。

@@ -198,6 +198,9 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test -p dplyr-macros
 ```
 
+Rust 和 Julia 另从 [dplyr 上游测试](tests/testthat/README.md) 移植了适用的断言。
+分别用 `cargo test --test testthat` 和 `julia --project=julia julia/test/testthat.jl` 运行，无需 R。
+
 `tests/r_semantics.rs` 对照 **40 个真实 R 案例**，逐项检查单元格、NA/NaN/Inf、
 行列顺序、空表结构和分组元数据；另有错误与边界回归。
 `tests/r_syntax.rs` 验证宏的运算优先级、外部值、顺序赋值、分组及缺测规则，

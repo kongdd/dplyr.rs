@@ -347,6 +347,22 @@ pub fn lag_default(x: RExpr, n: i64, default: RExpr) -> RExpr {
             ));
         }
         let dtype = x.to_field(s)?.dtype().clone();
+        // Polars 的 strict_cast 仍会截断小数；dplyr 不允许有损填充。
+        let default = if dtype.is_integer() && default.to_field(s)?.dtype().is_float() {
+            default.cast(DataType::Float64).map(
+                |column| {
+                    if column.f64()?.iter().flatten().any(|v| v.fract() != 0.0) {
+                        return Err(PolarsError::InvalidOperation(
+                            "lossy integer lag default".into(),
+                        ));
+                    }
+                    Ok(column)
+                },
+                |_, field| Ok(field.clone()),
+            )
+        } else {
+            default
+        };
         Ok(x.shift_and_fill(pl::lit(n), default.strict_cast(dtype)))
     });
     result.scalar = false;
