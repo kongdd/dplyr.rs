@@ -120,7 +120,7 @@ python3 -B paper/code/rust.py "$target_dir/julia/examples/station_peaks" > "$out
 
 - `check_results.jl` 先核验七条观测的达标比例，再用 5 和 990 两个值检验函数绑定：内置 `maximum` 返回 990，同名局部极差函数返回 985。随后使用固定种子 7081 生成数据，调用 `check_results.R`。100 个输入分别验证达标率、分组汇总、并列峰值与重复键左连接。对照按数值和缺失位置核查，不要求 Julia 与 R 的底层类型一致。
 - `session.py` 固定种子 7361。运行四步查询时，每轮轮换四种条件的启动次序。无显式预编译的对照使用临时副本，不改动工作树。`rust.py` 复用同一数据生成器，测量第三步对应的独立 Rust 查询，不能与 Julia 首次执行直接比较。
-- 多键实验使用同一套 Julia 依赖和两个独立的 Rust 动态库。按 `julia/deps/build.jl` 的方法构建，控制其他条件不变；对照和实验的 `julia/native/src/lib.rs` 分别取自 `558ddb2` 和 `f6db250`。将绝对路径赋给 `OLD_LIB`、`NEW_LIB`，再运行：
+- 多键实验使用同一套 Julia 依赖和两个独立的 Rust 动态库。按 `julia/deps/compile.jl` 的方法构建，控制其他条件不变；对照和实验的 `julia/native/src/lib.rs` 分别取自 `558ddb2` 和 `f6db250`。将绝对路径赋给 `OLD_LIB`、`NEW_LIB`，再运行：
 
 ```sh
 julia --startup-file=no --project=bench --threads=1 paper/code/packed_keys.jl \

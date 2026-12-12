@@ -18,7 +18,9 @@ jobs:
       matrix:
         include:
           - { runner: ubuntu-22.04, platform: linux-x86_64 }
+          - { runner: ubuntu-22.04-arm, platform: linux-aarch64 }
           - { runner: macos-15, platform: macos-aarch64 }
+          - { runner: macos-15-intel, platform: macos-x86_64 }
           - { runner: windows-2022, platform: windows-x86_64 }
     runs-on: ${{ matrix.runner }}
     defaults:
@@ -32,7 +34,7 @@ jobs:
         with:
           version: '1.10'
       - run: rustup toolchain install stable --profile minimal
-      - run: julia --startup-file=no julia/deps/build.jl
+      - run: julia --startup-file=no julia/deps/compile.jl
         env:
           RUSTUP_TOOLCHAIN: stable
       - run: |
@@ -43,8 +45,7 @@ jobs:
           mkdir extracted
           tar -xzf "$ARCHIVE" -C extracted
           cd extracted/dplyr-jl
-          julia --startup-file=no --project=. -e 'using Pkg; Pkg.instantiate()'
-          julia --startup-file=no --project=. test/runtests.jl
+          julia --startup-file=no --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
           julia --startup-file=no --project=. examples/analysis.jl
       - uses: actions/upload-artifact@v4
         with:
@@ -59,6 +60,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.10'
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
@@ -66,4 +71,6 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" dist/dplyr-jl-*.tar.gz --verify-tag --generate-notes --repo "$GITHUB_REPOSITORY"
+        run: |
+          julia --startup-file=no julia/deps/artifacts.jl "$TAG" dist
+          gh release create "$TAG" dist/dplyr-jl-*.tar.gz dist/Artifacts.toml --verify-tag --generate-notes --repo "$GITHUB_REPOSITORY"

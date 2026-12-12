@@ -1,7 +1,9 @@
 module dplyr
 
+using Base.BinaryPlatforms: HostPlatform
 using DataFrames: AbstractDataFrame, DataFrame, Not, groupby, groupindices, nrow, select!, transform!
 using Dates: Date, DateTime
+using LazyArtifacts
 using Libdl: dlext, dlopen, dlsym, dlsym_e
 using PrecompileTools: @compile_workload
 
@@ -47,8 +49,14 @@ const freeptr = Ref{Ptr{Cvoid}}(C_NULL)
 const rankptr = Ref{Ptr{Cvoid}}(C_NULL)
 
 function __init__()
-    path = get(ENV, "DPLYR_JL_LIBRARY", joinpath(@__DIR__, "..", "deps", "libdplyr_jl.$dlext"))
-    isfile(path) || error("dplyr native library not found: $path. Run julia julia/deps/build.jl from the repository root, or set DPLYR_JL_LIBRARY to a prebuilt library.")
+    path = get(ENV, "DPLYR_JL_LIBRARY") do
+        name = "libdplyr_jl.$dlext"
+        bundled = joinpath(@__DIR__, "..", "deps", name)
+        isfile(bundled) && return bundled
+        # Defer platform lookup: a local build may have no published artifact yet.
+        root = @artifact_str("dplyr", HostPlatform())
+        joinpath(root, "dplyr-jl", "deps", name)
+    end
     lib = dlopen(path)
     runptr[] = dlsym(lib, :dj_run)
     postptr[] = dlsym_e(lib, :dj_run_v2)

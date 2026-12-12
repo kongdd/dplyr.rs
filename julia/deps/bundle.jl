@@ -5,7 +5,7 @@ package = dirname(@__DIR__)
 library = "libdplyr_jl.$dlext"
 dest = abspath(only(ARGS))
 mkdir(dest)
-for name in ("Project.toml", "README.md", "src", "examples", "test")
+for name in ("Project.toml", "Artifacts.toml", "README.md", "src", "examples", "test")
     cp(joinpath(package, name), joinpath(dest, name))
 end
 cp(joinpath(dirname(package), "LICENSE.md"), joinpath(dest, "LICENSE.md"))

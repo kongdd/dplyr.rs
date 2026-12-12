@@ -1,0 +1,28 @@
+[[dplyr]]
+arch = "x86_64"
+git-tree-sha1 = "d57d1fc1218f506d3b1d72714e61668351fc1b16"
+lazy = true
+libc = "glibc"
+os = "linux"
+
+    [[dplyr.download]]
+    sha256 = "b1842d28460eaf301f7a5a68e8c4907fb4801c5fb8672bfb54caafca9450426f"
+    url = "https://github.com/kongdd/dplyr.rs/releases/download/julia-v0.1.0/dplyr-jl-linux-x86_64.tar.gz"
+[[dplyr]]
+arch = "aarch64"
+git-tree-sha1 = "99fe08436870707a1072c89e892119a8815f74de"
+lazy = true
+os = "macos"
+
+    [[dplyr.download]]
+    sha256 = "4ddf6cafee376481db1a741c3d96861e98f206fd6af692685d0f56368cdf5826"
+    url = "https://github.com/kongdd/dplyr.rs/releases/download/julia-v0.1.0/dplyr-jl-macos-aarch64.tar.gz"
+[[dplyr]]
+arch = "x86_64"
+git-tree-sha1 = "c667a78d10c9a024c9ffa9bc01ec464d11f6e2ea"
+lazy = true
+os = "windows"
+
+    [[dplyr.download]]
+    sha256 = "45b765ad1d7c304c0f4262c74388bc60ef404adc71655f96dc5c8c13ab218606"
+    url = "https://github.com/kongdd/dplyr.rs/releases/download/julia-v0.1.0/dplyr-jl-windows-x86_64.tar.gz"

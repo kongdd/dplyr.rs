@@ -346,7 +346,7 @@ out=$(mktemp -d); echo "基准输出：$out"
 # Rscript --vanilla -e 'options(repos=c(CRAN="https://cloud.r-project.org")); install.packages(c("remotes","ggplot2","scales","xml2","svglite")); remotes::install_version("dplyr", "1.2.1", upgrade="never")'
 Rscript --vanilla -e 'for (p in c("dplyr","ggplot2","scales","xml2","svglite")) print(packageVersion(p)); stopifnot(packageVersion("dplyr") == "1.2.1")'
 unset DPLYR_JL_LIBRARY  # 避免误用其他检出的原生库
-julia julia/deps/build.jl
+julia julia/deps/compile.jl
 julia --startup-file=no --project=bench -e 'using Pkg; Pkg.instantiate()'
 julia --startup-file=no --project=bench -e 'using dplyr; println(pathof(dplyr))'  # 应为本仓库 julia/src/dplyr.jl
 { git rev-parse HEAD; git status --short; uname -sm; julia --version; Rscript --version; rustc --version; python3 --version; } > "$out/environment.txt" 2>&1

@@ -120,27 +120,39 @@ obs[!, :site] = group_key(obs[!, :site])
 
 编码后的列仍可按字符串读取，保留 `missing` 和原有分组顺序；它是只读快照，原字符串列发生变化后应重新编码。查询直接借用每行一个 `Int64` 的编码，不再扫描字符串。单次查询直接用普通字符串即可。若首个 `Float64` 大于正数的筛选淘汰大部分行，只为候选行编码；普通字符串键均不超过 7 字节时，用字节与长度生成保序整数，避免逐行查字典。候选键过长或列可含 `missing` 时仍用字典编码。
 
-对大型乱序 `Vector{String}`，Julia 组装逐行的指针和字节数；Rust 在一次同步调用中建字典、排序不同键，写回保序编号和代表行号。两边均不复制输入字符串的内容，但描述符、编号和字典仍占工作内存。旧动态库缺少该入口时自动沿用 Julia 编码；执行 `julia julia/deps/build.jl` 可启用新内核。
+对大型乱序 `Vector{String}`，Julia 组装逐行的指针和字节数；Rust 在一次同步调用中建字典、排序不同键，写回保序编号和代表行号。两边均不复制输入字符串的内容，但描述符、编号和字典仍占工作内存。旧动态库缺少该入口时自动沿用 Julia 编码；在源码目录执行 `julia julia/deps/compile.jl` 可启用新内核。
 
 默认使用 Julia 的包预编译缓存：安装时预编译常用查询、选列与改名、连接与追加、加权计数、分组 `across`、`mutate` 的通用变换和结果表构造。用户函数仍在首次调用时按实际列类型编译。同一 Julia 环境的各个终端都可复用缓存，不需要自定义镜像或后台服务。每个新进程仍需加载 DataFrames。
 
 ## 安装
 
-发布后可从 [GitHub Releases](https://github.com/kongdd/dplyr.rs/releases) 下载 `dplyr-jl-<平台>.tar.gz`。发布包内置 Rust 动态库，无需 Cargo；支持 macOS arm64、Linux x86_64（Ubuntu 22.04 或兼容系统）和 Windows x86_64。在解压出的 `dplyr-jl` 目录运行：
+Julia 1.10 及以上，在 Julia REPL 中运行：
 
-```sh
-julia --project=. -e 'using Pkg; Pkg.instantiate()'
-julia --project=. examples/analysis.jl
+```julia
+using Pkg; Pkg.add(url="https://github.com/kongdd/dplyr.rs.git", subdir="julia")
+using dplyr
 ```
 
-如需在常用 Julia 环境中直接 `using dplyr`，用 `Pkg.develop(path="/解压目录/dplyr-jl")` 加入该环境，并保留解压目录。
+首次加载时，Julia 根据本机架构自动下载、校验并缓存动态库，无需安装 Rust 或 R。包尚未注册到 General，请使用上述仓库地址。示例若使用 `DataFrames`，请另行执行 `Pkg.add("DataFrames")`。
 
-其他平台或修改源码后，在仓库根目录运行：
+| 系统 | 已提供预编译库（v0.1.0） | 已加入发布流程，暂需源码编译 |
+|---|---|---|
+| Windows | x86_64 | — |
+| macOS | ARM64（Apple Silicon） | x86_64（Intel） |
+| Linux（Ubuntu 22.04 或兼容的 glibc 系统） | x86_64 | ARM64 |
+
+也可从 [GitHub Releases](https://github.com/kongdd/dplyr.rs/releases) 下载对应平台的完整包，解压后执行 `Pkg.develop(path="/解压目录/dplyr-jl")` 并保留该目录。
+
+### 源码编译
+
+安装 Rust 后，在仓库根目录运行：
 
 ```sh
-julia julia/deps/build.jl
+julia julia/deps/compile.jl
 julia --project=julia -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
 julia --project=julia julia/examples/analysis.jl
 ```
 
-`deps/build.jl` 用 Cargo 构建本平台的动态库，仅需构建一次；已有动态库时可用 `DPLYR_JL_LIBRARY` 指定绝对路径，跳过构建。运行脚本时不调用 Cargo。包的测试入口为 `julia --project=julia -e 'using Pkg; Pkg.test()'`；参见[三方性能对照](../bench/README.md)。
+`deps/compile.jl` 用 Cargo 构建本平台的动态库，仅需构建一次；已有动态库时可用 `DPLYR_JL_LIBRARY` 指定绝对路径，跳过构建。运行脚本时不调用 Cargo。包的测试入口为 `julia --project=julia -e 'using Pkg; Pkg.test()'`；参见[三方性能对照](../bench/README.md)。
+
+发布维护：`julia-v*` 标签触发五个平台的打包和测试。发布完成后，将同一 Release 的 `Artifacts.toml` 更新到 `julia/Artifacts.toml` 并提交，后续通过 `Pkg` 安装的用户才会使用新库。
