@@ -34,6 +34,7 @@ precompile(expression_mutation, (Symbol, Expr))
 precompile(filter_condition, (Expr,))
 precompile(unary_filter_parts, (Expr,))
 precompile(filter_rows, (DataFrame, Vector{Symbol}, Vector{Mutation}))
+precompile(summarise_mutations, (DataFrame, Vector{Symbol}, Vector{Mutation}, Bool))
 for K in (Int, String), A in (Int, Float64), B in (Int, Float64)
     precompile(join_filter_rows, (Vector{K}, Vector{K}, Vector{A}, Vector{B}))
 end

@@ -123,6 +123,10 @@ function across_summarise(df, keys, operations; temporary=false)
     for op in operations
         op isa Mutation ? push!(mutations, op) : append!(mutations, across_mutations(df, keys, op))
     end
+    summarise_mutations(df, keys, mutations, temporary)
+end
+
+function summarise_mutations(df, keys, mutations::Vector{Mutation}, temporary)
     outputs = [m.name for m in mutations]
     allunique(outputs) || throw(ArgumentError("duplicate summary output names"))
     temporary || isdisjoint(keys, outputs) || throw(ArgumentError("summary output conflicts with a grouping column"))
@@ -234,6 +238,10 @@ end
 function across_expr(df_expr, keys_expr, verb::Symbol, args; temporary=false)
     ordinary = verb === :summarise ? across_summary_assignment : mutation
     operations = [is_call(arg, :across) ? across_call(arg, verb) : ordinary(arg) for arg in args]
+    if verb === :summarise && !any(arg -> is_call(arg, :across), args)
+        ops = Expr(:ref, :Mutation, operations...)
+        return :(summarise_mutations($df_expr, $keys_expr, $ops, $temporary))
+    end
     ops = Expr(:tuple, operations...)
     if verb === :summarise
         return :(across_summarise($df_expr, $keys_expr, $ops; temporary=$temporary))

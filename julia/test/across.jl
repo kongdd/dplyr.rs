@@ -120,3 +120,40 @@ end
     @test eltype(empty_groups.y) === Float64
     @test eltype(empty_groups.rows) === UInt32
 end
+
+@testset "grouped scalar summaries" begin
+    df = DataFrame(k=[missing, "b", "a", "b"], x=[1, 2, 3, 4], label=["M", "B", "A", "Z"])
+    metadata!(df, "source", "example"; style=:note)
+    colmetadata!(df, :k, "class", "key"; style=:note)
+    events = Any[]
+    source() = (push!(events, :table); df)
+    function resolve(tag)
+        push!(events, tag)
+        function report(label::AbstractVector{String}, x::AbstractVector{Int})
+            push!(events, (tag, first(label)))
+            @test label isa SubArray && x isa SubArray
+            tag === :text ? string(first(label), sum(x)) : isodd(sum(x))
+        end
+    end
+    out = @dplyr source() |> group_by(k) |>
+        summarise(text=resolve(:text)(label, x), odd=resolve(:odd)(label, x))
+    @test events == [:table, :text, :odd, (:text, "A"), (:text, "B"), (:text, "M"),
+                     (:odd, "A"), (:odd, "B"), (:odd, "M")]
+    @test isequal(out.k, ["a", "b", missing]) && out.k !== df.k
+    @test out.text == ["A3", "B6", "M1"] && out.odd == [true, false, true]
+    @test eltype(out.text) === String && eltype(out.odd) === Bool
+    @test metadata(out, "source") == "example"
+    @test colmetadata(out, :k, "class") == "key"
+    out.k[1] = "changed"
+    @test df.k[3] == "a"
+
+    calls = Ref(0)
+    collect_group(x) = (calls[] += 1; collect(x))
+    wrap_group(x) = Ref(collect_group(x))
+    empty = @dplyr df[1:0, :] |> group_by(k) |> summarise(values=collect_group(x))
+    @test size(empty) == (0, 2) && calls[] == 0
+    @test_throws ArgumentError @dplyr df |> group_by(k) |> summarise(values=collect_group(x))
+    @test calls[] == 1
+    wrapped = @dplyr df |> group_by(k) |> summarise(values=wrap_group(x))
+    @test wrapped.values == [[3], [2, 4], [1]] && calls[] == 4
+end

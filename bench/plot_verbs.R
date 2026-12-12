@@ -98,7 +98,7 @@ write_plot <- function(figure, path, n_tasks) {
 
 lines <- readLines("bench/README.md", encoding = "UTF-8")
 single <- read_timings(lines, "## 表操作：10 万行三方对照")
-workflows <- read_timings(lines, "## dplyr 文档案例：组合查询")
+workflows <- read_timings(lines, "## 组合查询：文档案例与 Huber 回归")
 data <- rbind(single, workflows)
 data$x <- as.integer(data$task) + 0.2 * (as.integer(data$engine) - 2L)
 verbs <- levels(data$task)
@@ -121,7 +121,7 @@ figure <- ggplot(data, aes(x, ms, colour = engine)) +
   ) +
   scale_colour_manual(values = colours) +
   labs(
-    title = "Single verbs (left) and real-data workflows (right)",
+    title = "Single verbs (left) and workflows (right)",
     subtitle = paste(
       "Lower is faster (log scales). Red boxes mark dplyr.jl times:",
       "First: at least 10× R dplyr time. Repeated: slower than R dplyr or TidierData.jl.", sep = "\n"
@@ -129,7 +129,8 @@ figure <- ggplot(data, aes(x, ms, colour = engine)) +
     x = "Operation", y = "Median elapsed time (ms)", colour = "Implementation",
     caption = paste(
       "Apple M5 Max · 1 thread · Single verbs: 100,000 rows, 3 fresh processes / 21 repeated runs",
-      "Workflows: 87 characters or 20,778 storm observations, 5 fresh processes / 41 repeated runs", sep = "\n"
+      "Workflows: 5 fresh processes / 41 repeated runs · real data: 87 characters or 20,778 storm observations",
+      "Huber regression: 365,000 synthetic store-day observations", sep = "\n"
     )
   ) +
   theme_bw(base_size = 14) +
