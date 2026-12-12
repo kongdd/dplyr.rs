@@ -129,19 +129,19 @@ obs[!, :site] = group_key(obs[!, :site])
 Julia 1.10 及以上，在 Julia REPL 中运行：
 
 ```julia
-using Pkg; Pkg.add(url="https://github.com/kongdd/dplyr.rs.git", subdir="julia")
+using Pkg; Pkg.add(url="https://github.com/CUG-hydro/dplyr.rs.git", subdir="julia")
 using dplyr
 ```
 
 首次加载时，Julia 根据本机架构自动下载、校验并缓存动态库，无需安装 Rust 或 R。包尚未注册到 General，请使用上述仓库地址。示例若使用 `DataFrames`，请另行执行 `Pkg.add("DataFrames")`。
 
-| 系统 | 已提供预编译库（v0.1.0） | 已加入发布流程，暂需源码编译 |
-|---|---|---|
-| Windows | x86_64 | — |
-| macOS | ARM64（Apple Silicon） | x86_64（Intel） |
-| Linux（Ubuntu 22.04 或兼容的 glibc 系统） | x86_64 | ARM64 |
+| 系统 | 预编译库（v0.1.1） |
+|---|---|
+| Windows | x86_64 |
+| macOS | ARM64（Apple Silicon） |
+| Linux（Ubuntu 22.04 或兼容的 glibc 系统） | x86_64、ARM64 |
 
-也可从 [GitHub Releases](https://github.com/kongdd/dplyr.rs/releases) 下载对应平台的完整包，解压后执行 `Pkg.develop(path="/解压目录/dplyr-jl")` 并保留该目录。
+也可从 [GitHub Releases](https://github.com/CUG-hydro/dplyr.rs/releases) 下载对应平台的完整包，解压后执行 `Pkg.develop(path="/解压目录/dplyr-jl")` 并保留该目录。
 
 ### 源码编译
 
@@ -155,4 +155,4 @@ julia --project=julia julia/examples/analysis.jl
 
 `deps/compile.jl` 用 Cargo 构建本平台的动态库，仅需构建一次；已有动态库时可用 `DPLYR_JL_LIBRARY` 指定绝对路径，跳过构建。运行脚本时不调用 Cargo。包的测试入口为 `julia --project=julia -e 'using Pkg; Pkg.test()'`；参见[三方性能对照](../bench/README.md)。
 
-发布维护：`julia-v*` 标签触发五个平台的打包和测试。发布完成后，将同一 Release 的 `Artifacts.toml` 更新到 `julia/Artifacts.toml` 并提交，后续通过 `Pkg` 安装的用户才会使用新库。
+发布维护：`main` 和 PR 的 Linux CI 使用 Julia 最新稳定版运行完整测试。`julia-v*` 标签触发四个平台的编译、动态库入口检查和打包，仅在汇总阶段使用 Julia 标准库生成安装清单。发布完成后，将同一 Release 的 `Artifacts.toml` 更新到 `julia/Artifacts.toml` 并提交，后续通过 `Pkg` 安装的用户才会使用新库。

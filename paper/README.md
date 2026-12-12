@@ -23,7 +23,7 @@ amplitude(x) = maximum(x) - minimum(x)
 将以下依赖加入 `Cargo.toml` 的 `[dependencies]`。
 
 ```toml
-dplyr = { git = "https://github.com/kongdd/dplyr.rs" }
+dplyr = { git = "https://github.com/CUG-hydro/dplyr.rs" }
 ```
 
 将以下代码保存为 `src/main.rs`，执行 `cargo run`。结果应只有 A 站一行，最高流量 990，最低流量 5。
@@ -77,7 +77,7 @@ cargo run --profile julia --example station_peaks -- "$out/input.csv" "$out/peak
 
 ### 库存补货模拟
 
-第 5 节使用 [f8e4899 的独立基准](https://github.com/kongdd/dplyr.rs/blob/f8e4899/bench/README.md#蒙特卡洛模拟库存补货策略)，不并入 16 项汇总。模拟函数见 [Julia](../bench/inventory.jl) 和 [R](../bench/inventory.R)。在仓库根目录运行：
+第 5 节使用 [f8e4899 的独立基准](https://github.com/CUG-hydro/dplyr.rs/blob/f8e4899/bench/README.md#蒙特卡洛模拟库存补货策略)，不并入 16 项汇总。模拟函数见 [Julia](../bench/inventory.jl) 和 [R](../bench/inventory.R)。在仓库根目录运行：
 
 ```sh
 python3 bench/workflows.py --case inventory --verify-only

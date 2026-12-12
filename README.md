@@ -1,8 +1,8 @@
 # dplyr.rs
 
-[![CI](https://github.com/kongdd/dplyr.rs/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kongdd/dplyr.rs/actions/workflows/ci.yml)
-[![Rust coverage](https://img.shields.io/codecov/c/github/kongdd/dplyr.rs/main?flag=rust&label=Rust%20coverage)](https://app.codecov.io/gh/kongdd/dplyr.rs?flags%5B0%5D=rust)
-[![Julia coverage](https://img.shields.io/codecov/c/github/kongdd/dplyr.rs/main?flag=julia&label=Julia%20coverage)](https://app.codecov.io/gh/kongdd/dplyr.rs?flags%5B0%5D=julia)
+[![CI](https://github.com/CUG-hydro/dplyr.rs/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CUG-hydro/dplyr.rs/actions/workflows/ci.yml)
+[![Rust coverage](https://img.shields.io/codecov/c/github/CUG-hydro/dplyr.rs/main?flag=rust&label=Rust%20coverage)](https://app.codecov.io/gh/CUG-hydro/dplyr.rs?flags%5B0%5D=rust)
+[![Julia coverage](https://img.shields.io/codecov/c/github/CUG-hydro/dplyr.rs/main?flag=julia&label=Julia%20coverage)](https://app.codecov.io/gh/CUG-hydro/dplyr.rs?flags%5B0%5D=julia)
 
 在 Rust 中使用接近 R 的 dplyr / data.table 写法：裸列名、命名赋值和连续管道。
 `R! { ... }` 在编译时展开为列式计算，底层使用 Polars，并补齐本库明确支持的 R 语义。
@@ -16,7 +16,7 @@
 [安装 dplyr.jl](julia/README.md#安装)（Julia 1.10 及以上）：
 
 ```julia
-using Pkg; Pkg.add(url="https://github.com/kongdd/dplyr.rs.git", subdir="julia")
+using Pkg; Pkg.add(url="https://github.com/CUG-hydro/dplyr.rs.git", subdir="julia")
 ```
 
 - **已实现**：TidierData v0.17.2 的 44 个表动词均可在 `@dplyr` 中调用，涵盖筛选、分组汇总、连接、宽长转换、嵌套和缺测处理。
@@ -32,7 +32,7 @@ using Pkg; Pkg.add(url="https://github.com/kongdd/dplyr.rs.git", subdir="julia")
 
 ```toml
 [dependencies]
-dplyr = { git = "https://github.com/kongdd/dplyr.rs" }
+dplyr = { git = "https://github.com/CUG-hydro/dplyr.rs" }
 ```
 
 ```rust
