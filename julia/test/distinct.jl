@@ -44,6 +44,25 @@ end
 
 Base.hash(::DistinctHashCollision, ::UInt) = UInt(0)
 
+@testset "indexed row copies and column selection" begin
+    df = DataFrame(id=[3, 1, 3, 2], label=Union{String,Missing}["c", missing, "c", "b"],
+                   value=[3.0, -0.0, NaN, 2.0])
+    for rows in ([4, 1, 1], Int[], BitVector([1, 1, 0, 1])), cols in (:, [:label, :id])
+        out = dplyr.gather_rows(df, rows, cols)
+        @test isequal(out, df[rows, cols])
+        @test all(out[!, k] !== df[!, k] for k in propertynames(out))
+    end
+    @test isequal((@dplyr df distinct(label, id)), df[[1, 2, 4], [:label, :id]])
+    for table in (view(df, [4, 2, 1], :), DataFrame(bits=trues(4)), DataFrame(x=view(df.id, 1:3); copycols=false))
+        @test isequal(dplyr.gather_rows(table, [3, 1]), table[[3, 1], :])
+    end
+    metadata!(df, "source", "note"; style=:note)
+    colmetadata!(df, :label, "private", true)
+    out = @dplyr df distinct(label)
+    @test metadata(out, "source") == "note"
+    @test isempty(colmetadatakeys(out, :label))
+end
+
 @testset "distinct collisions preserve first rows" begin
     df = DataFrame(g=[1, 2, 1, 2, 1, 2, 1, 2, 2],
                    x=DistinctHashCollision.([0, 0, 1, 1, 2, 1, 1, 0, 2]), id=1:9)

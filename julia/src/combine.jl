@@ -95,7 +95,7 @@ end
     for (df, n) in ((lhs, length(lkey)), (rhs, length(rkey)))
         isempty(metadatakeys(df)) && isempty(colmetadatakeys(df)) || return nothing
         for col in eachcol(df)
-            length(col) == n && join_gatherable(col) || return nothing
+            length(col) == n && gatherable(col) || return nothing
         end
     end
     rows = unique_right_rows(lkey, rkey)
@@ -103,19 +103,18 @@ end
     lrows, rrows = rows
     columns = AbstractVector[]
     for col in eachcol(lhs)
-        push!(columns, join_gather(col, lrows))
+        push!(columns, gather_column(col, lrows))
     end
     for name in rnames
         name === key && continue
         push!(names, name)
-        push!(columns, join_gather(rhs[!, name], rrows))
+        push!(columns, gather_column(rhs[!, name], rrows))
     end
     DataFrame(columns, names; copycols=false)
 end
 
-function unique_right_rows(lkey::Vector{Int}, rkey::Vector{Int})
-    lrows, rrows = Int[], Int[]
-    isempty(rkey) && return lrows, rrows
+function dense_right_lookup(rkey::Vector{Int})
+    isempty(rkey) && return nothing
     lo, hi = extrema(rkey)
     # The unsigned difference is exact even when the signed difference would overflow.
     span = (hi % UInt) - (lo % UInt)
@@ -126,33 +125,52 @@ function unique_right_rows(lkey::Vector{Int}, rkey::Vector{Int})
         iszero(index[i]) || return nothing
         index[i] = j
     end
-    @inbounds for i in eachindex(lkey)
-        k = lkey[i]
-        if lo <= k <= hi
-            j = index[k - lo + 1]
-            if !iszero(j)
-                push!(lrows, i)
-                push!(rrows, j)
-            end
+    k -> lo <= k <= hi ? index[k - lo + 1] : 0
+end
+
+function unique_right_rows(lkey::Vector{Int}, rkey::Vector{Int})
+    lrows, rrows = Int[], Int[]
+    isempty(rkey) && return lrows, rrows
+    lookup = dense_right_lookup(rkey)
+    isnothing(lookup) && return nothing
+    for i in eachindex(lkey)
+        j = lookup(lkey[i])
+        if !iszero(j)
+            push!(lrows, i)
+            push!(rrows, j)
         end
     end
     lrows, rrows
 end
 
-join_gatherable(col) = col isa Vector && col isa PrimitiveFilterColumn
-function join_gatherable(col::Union{Vector{String},Vector{Union{Missing,String}}})
+gatherable(col) = col isa Vector && col isa PrimitiveFilterColumn
+function gatherable(col::Union{Vector{String},Vector{Union{Missing,String}}})
     for i in eachindex(col)
         isassigned(col, i) || return false
     end
     true
 end
 
-@noinline function join_gather(col::Vector{T}, rows::Vector{Int}) where T
-    out = Vector{T}(undef, length(rows))
-    @inbounds for i in eachindex(rows)
-        out[i] = col[rows[i]]
+# Keep checked indexing behind a package-owned specialization for each storage type.
+@noinline gather_column(col::Vector, rows::Vector{Int}) = col[rows]
+
+# Let DataFrames handle custom storage, metadata and parallel column copies.
+function gather_rows(df, rows, cols=:)
+    df isa DataFrame && isempty(metadatakeys(df)) && isempty(colmetadatakeys(df)) ||
+        return df[rows, cols]
+    # DataFrames can copy columns in parallel starting at 100,000 selected rows.
+    Threads.nthreads() > 1 && length(rows) >= 100_000 && return df[rows, cols]
+    names = cols isa Colon ? propertynames(df) : cols
+    columns = AbstractVector[df[!, name] for name in names]
+    for col in columns
+        col isa Vector{<:Union{Missing,Bool,Base.BitInteger,Base.IEEEFloat,String}} ||
+            return df[rows, cols]
     end
-    out
+    indices = rows isa AbstractVector{Bool} ? findall(rows) : rows
+    for i in eachindex(columns)
+        columns[i] = gather_column(columns[i], indices)
+    end
+    DataFrame(columns, names; copycols=false)
 end
 
 function join_filter_expr(table, args, filter_call)
@@ -179,7 +197,7 @@ function join_filter_expr(table, args, filter_call)
             $result = if $(base_filter_binding(op))
                 join_filter($table, $rhs, $by, $(QuoteNode(x)), $(QuoteNode(y)))
             end
-            if isnothing($result)
+            if $result === nothing
                 $joined = join_table($table, $rhs, :inner_join; by=$by)
                 $fallback
             else
@@ -216,19 +234,27 @@ function join_filter(lhs, rhs, by, x, y)
     end
     rows = join_filter_rows(lkey, rkey, a, b)
     isnothing(rows) && return nothing
-    join_table(lhs[rows, :], rhs, :inner_join; by)
+    join_table(gather_rows(lhs, rows), rhs, :inner_join; by)
 end
 
 function join_filter_rows(lkey::Vector{K}, rkey::Vector{K}, a, b) where K
+    if K === Int
+        lookup = dense_right_lookup(rkey)
+        isnothing(lookup) || return matching_rows(lookup, lkey, a, b)
+    end
     index = Dict{K,Int}()
     for j in eachindex(rkey)
         get!(index, rkey[j], j) == j || return nothing
     end
+    matching_rows(k -> get(index, k, 0), lkey, a, b)
+end
+
+function matching_rows(lookup::F, lkey, a, b) where F
     rows = Int[]
     # Stop early if the selected side is getting too large to justify a second join.
     limit = max(64, length(lkey) ÷ 8)
     @inbounds for i in eachindex(lkey)
-        j = get(index, lkey[i], 0)
+        j = lookup(lkey[i])
         if j != 0 && (a[i] == b[j]) === true
             length(rows) == limit && return nothing
             push!(rows, i)

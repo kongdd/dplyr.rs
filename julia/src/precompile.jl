@@ -39,9 +39,9 @@ precompile(summarise_mutations, (DataFrame, Vector{Symbol}, Vector{Mutation}, Bo
 for K in (Int, String), A in (Int, Float64), B in (Int, Float64)
     precompile(join_filter_rows, (Vector{K}, Vector{K}, Vector{A}, Vector{B}))
 end
-# Cache the join's independently dispatched column copies, not Base indexing.
+# Cache independently dispatched column copies, not Base indexing.
 for T in (Bool, Int32, UInt32, Int, Float32, Float64, String), K in (T, Union{Missing,T})
-    precompile(join_gather, (Vector{K}, Vector{Int}))
+    precompile(gather_column, (Vector{K}, Vector{Int}))
 end
 precompile(row_mutation, (Symbol, Vector{Symbol}, Any, Module, Symbol))
 precompile(table_query, (Symbol, Vector{Any}))
@@ -105,6 +105,9 @@ end
     groups = groupby(obs, partition_keys(obs, groupcols, :id); sort=false)
     write_column!(obs, groups, Mutation(:v2, [:v], reverse, false), obs.v)
     write_column!(obs, groups, Mutation(:v3, [:v2], abs, true), obs.v2)
+    # Compile DataFrames' multi-column scalar adapter, not a caller's function.
+    delta = Mutation(:delta, [:v, :v2], (x, y) -> sum(x) - sum(y), false)
+    summarise_mutations(obs, groupcols, Mutation[delta], false)
     # Exercise the result schema without calling Rust during package precompilation.
     DataFrame(AbstractVector[Int64[1], Float64[2], UInt32[1]], [:key, :value, :rows]; copycols=false)
     for T in (Int64, Float64, String)

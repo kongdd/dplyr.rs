@@ -166,19 +166,12 @@ Base.@nospecializeinfer function arrange_table(table, @nospecialize(specs::Arran
 end
 
 function arrange_rows(df, rows)
-    # copy retains even non-note metadata; keep row indexing for tagged tables.
-    if df isa DataFrame && !isempty(rows) && length(rows) == nrow(df) &&
-       isempty(metadatakeys(df)) && isempty(colmetadatakeys(df))
-        for i in eachindex(rows)
-            rows[i] == i || return df[rows, :]
-        end
-        for col in eachcol(df)
-            join_gatherable(col) || return df[rows, :]
-        end
-        # Unlike indexed gathers, copy does not throw for unassigned references.
+    # Preserve the whole-column copy for an identity permutation.
+    if df isa DataFrame && !isempty(rows) && rows == Base.OneTo(nrow(df)) &&
+       isempty(metadatakeys(df)) && isempty(colmetadatakeys(df)) && all(gatherable, eachcol(df))
         return copy(df)
     end
-    df[rows, :]
+    gather_rows(df, rows)
 end
 
 function slice_order_groups(df, columns; sort)

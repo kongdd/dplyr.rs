@@ -79,6 +79,17 @@ end
     @test metadata((@dplyr left inner_join(right; by=key)), "source") == "lab"
 end
 
+@testset "filtered join lookups" begin
+    for right in ([3, 1], [typemin(Int), typemin(Int) + 1], [typemax(Int), typemax(Int) - 1],
+                  [typemin(Int), typemax(Int)], ["west", "east"])
+        firstkey, lastkey = right
+        left = [lastkey, firstkey, firstkey, lastkey]
+        @test dplyr.join_filter_rows(left, right, [4, 3, 4, 4], [3, 4]) == [1, 2, 4]
+        @test isnothing(dplyr.join_filter_rows(left, left, [4, 3, 4, 4], [4, 3, 4, 4]))
+    end
+    @test dplyr.join_filter_rows([-1, 0, 1, 2, 3], [0, 2], ones(5), ones(2)) == [2, 4]
+end
+
 @testset "inner_join followed by equality filter" begin
     x = DataFrame(key=["b", "a", "b", "a", "c", "z", "x", "b", "b"],
                   value=Union{Missing,Int}[4, 2^53+1, 3, 2^53, 1, 0, 9, missing, 4], row=1:9)

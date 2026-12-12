@@ -85,7 +85,7 @@ function distinct_table(table, columns; keep_all::Bool=false)
     else
         .!nonunique(DataFrame(keycols, by; copycols=false))
     end
-    out = df[first_rows, keep_all ? Colon() : by]
+    out = gather_rows(df, first_rows, keep_all ? Colon() : by)
     regroup_like(out, table)
 end
 
