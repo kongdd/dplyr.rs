@@ -2,3 +2,6 @@
 /dist/
 /Cargo.lock
 __pycache__/
+
+*.pdf
+paper

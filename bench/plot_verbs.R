@@ -1,4 +1,4 @@
-# Run from the repository root: Rscript bench/plot_verbs.R
+# Run from the repository root: Rscript bench/plot_verbs.R [--paper]
 library(ggplot2)
 library(xml2)
 
@@ -71,9 +71,9 @@ add_symbols <- function(defs) {
   xml_add_child(defs, julia)
 }
 
-write_plot <- function(figure, path, n_tasks) {
-  # Reserve one inch per label, plus the y axis and legend.
-  svg <- svglite::stringSVG(print(figure), width = n_tasks + 3.5, height = 7.5, bg = "white")
+# The README reserves one inch per label, plus the y axis and legend.
+write_plot <- function(figure, path, n_tasks, width = n_tasks + 3.5, height = 7.5) {
+  svg <- svglite::stringSVG(print(figure), width = width, height = height, bg = "white")
   doc <- read_xml(as.character(svg))
   ns <- xml_ns(doc)
   defs <- xml_find_first(doc, ".//d1:defs", ns)
@@ -97,14 +97,29 @@ write_plot <- function(figure, path, n_tasks) {
   write_xml(doc, path)
 }
 
-lines <- readLines("bench/README.md", encoding = "UTF-8")
-single <- read_timings(lines, "## 表操作：10 万行三方对照")
-workflows <- read_timings(lines, "## 组合查询：文档案例与 Huber 回归")
-data <- rbind(single, workflows)
-data$x <- as.integer(data$task) + 0.2 * (as.integer(data$engine) - 2L)
+paper <- "--paper" %in% commandArgs(trailingOnly = TRUE)
+if (paper) {
+  # Figure 3 and the manuscript tables share one measurement snapshot.
+  queries <- read.csv("paper/data/queries.csv")
+  stopifnot(nrow(queries) == 16L, !anyDuplicated(queries$case))
+  data <- expand.grid(task = queries$case, engine = names(colours), phase = phases)
+  columns <- outer(c("r", "tidier", "dplyr"), c("first", "warm"), paste, sep = "_")
+  data$ms <- unlist(queries[as.vector(columns)], use.names = FALSE)
+  stopifnot(all(is.finite(data$ms)), all(data$ms > 0))
+  n_single <- 11L
+} else {
+  lines <- readLines("bench/README.md", encoding = "UTF-8")
+  single <- read_timings(lines, "## 表操作：10 万行三方对照")
+  workflows <- read_timings(lines, "## 组合查询：文档案例与 Huber 回归")
+  data <- rbind(single, workflows)
+  n_single <- nlevels(single$task)
+}
+# Keep the three symbols apart on the narrower journal page.
+offset <- if (paper) 0.3 else 0.2
+data$x <- as.integer(data$task) + offset * (as.integer(data$engine) - 2L)
 verbs <- levels(data$task)
 figure <- ggplot(data, aes(x, ms, colour = engine)) +
-  geom_vline(xintercept = nlevels(single$task) + 0.5, linetype = "dashed", colour = "grey50") +
+  geom_vline(xintercept = n_single + 0.5, linetype = "dashed", colour = "grey50") +
   geom_point(size = 4) +
   geom_point(
     data = slow_queries(data), shape = 0, size = 8, stroke = 1,
@@ -146,4 +161,23 @@ figure <- ggplot(data, aes(x, ms, colour = engine)) +
     plot.caption = element_text(hjust = 0)
   )
 
-write_plot(figure, "bench/verbs.svg", length(verbs))
+if (paper) {
+  figure <- figure +
+    labs(title = NULL, subtitle = NULL, caption = NULL, x = NULL, colour = NULL) +
+    theme(
+      legend.position = "top",
+      legend.margin = margin(),
+      # Share the first strip's baseline instead of reserving a legend row.
+      legend.box.spacing = grid::unit(-20.5, "pt"),
+      legend.text = element_text(size = 15),
+      strip.text = element_text(size = 14),
+      # Separate tasks without splitting the three markers within each task.
+      panel.grid.major.x = element_blank(),
+      panel.grid.minor.x = element_line(colour = "grey85"),
+      axis.text = element_text(size = 13),
+      axis.text.x = element_text(angle = 45, hjust = 1)
+    )
+  write_plot(figure, "paper/verbs.svg", length(verbs), width = 10.5, height = 8.3)
+} else {
+  write_plot(figure, "bench/verbs.svg", length(verbs))
+}
