@@ -262,6 +262,6 @@ function across_expr(df_expr, keys_expr, verb::Symbol, args; temporary=false)
     if verb === :summarise
         return :(across_summarise($df_expr, $keys_expr, $ops; temporary=$temporary))
     end
-    outputs = verb === :transmute ? :(copy($keys_expr)) : nothing
+    outputs = verb === :transmute ? :(Symbol[]) : nothing
     :(mutate_columns!(DataFrame($df_expr), $keys_expr, $ops, $outputs; temporary=$temporary))
 end

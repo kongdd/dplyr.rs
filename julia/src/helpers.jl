@@ -1,6 +1,6 @@
 if_else(condition::Bool, yes, no, fallback=missing) = condition ? yes : no
 if_else(::Missing, yes, no, fallback=missing) = fallback
-missing_if(x, value) = (x == value) === true ? missing : x
+missing_if(x, value) = isequal(order_value(x), order_value(value)) ? missing : x
 
 function as_float(value)
     value isa Real && return Float64(value)
@@ -30,9 +30,11 @@ function ntile(values, bins::Integer)
 end
 
 function shift_column(values, offset::Integer; default=missing, forward=false)
+    offset >= 0 || throw(ArgumentError("lag/lead requires a nonnegative offset"))
     n = length(values)
-    shift = Int(clamp(offset, -n, n)) * (forward ? -1 : 1)
-    [1 <= i - shift <= n ? values[i - shift] : default for i in 1:n]
+    shift = Int(min(offset, n)) * (forward ? -1 : 1)
+    fill = ismissing(default) ? missing : convert(eltype(values), default)
+    [1 <= i - shift <= n ? values[i - shift] : fill for i in 1:n]
 end
 
 lag(values, offset::Integer=1; default=missing) = shift_column(values, offset; default)

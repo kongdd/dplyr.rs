@@ -261,13 +261,12 @@ end
 
 function prepare(v, key_only, roots, candidates=nothing)
     T = Base.nonmissingtype(eltype(v))
-    if T === String && key_only
-        codes, levels = native_keys(v, candidates)
-        return numeric(codes, Int64, roots, 1), levels
-    end
     T === Int64 && return numeric(v, T, roots, 1), nothing
     T === Float64 && return numeric(v, T, roots, 2), nothing
-    throw(ArgumentError("unsupported column type $(eltype(v)); String is supported only as a group key"))
+    # Only grouping can use ordered ranks in place of the original values.
+    key_only || throw(ArgumentError("unsupported column type $(eltype(v)) for native filtering or reduction"))
+    codes, levels = native_keys(v, candidates)
+    numeric(codes, Int64, roots, 1), levels
 end
 
 mutable struct Output

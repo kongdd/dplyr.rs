@@ -71,6 +71,8 @@ function mutate_columns!(out, keys, operations, outputs=nothing; temporary=false
         end
     end
     if !isnothing(outputs)
+        # Only untouched grouping keys precede the explicit transmute columns.
+        isempty(keys) || prepend!(outputs, setdiff(keys, outputs))
         isempty(outputs) && nrow(out) > 0 && throw(ArgumentError("DataFrames cannot retain rows without columns"))
         return select!(out, outputs)
     end

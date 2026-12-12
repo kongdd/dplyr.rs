@@ -90,17 +90,16 @@ function relocate_table(table, df, cols, anchor, after)
     moved = relocate_indices(df, cols)
     picked = falses(ncol(df))
     picked[moved] .= true
-    start, block = 1, moved
-    if !isnothing(anchor) && !isempty(anchor)
+    # Anchors define an insertion point in the original order; they do not move.
+    start = if isnothing(anchor) || isempty(anchor)
+        after ? ncol(df) + 1 : 1
+    else
         targets = relocate_indices(df, anchor)
-        start = first(targets)  # Also when the first anchor is itself moved.
-        filter!(i -> !picked[i], targets)
-        picked[targets] .= true
-        block = after ? append!(targets, moved) : append!(moved, targets)
+        after ? maximum(targets) + 1 : minimum(targets)
     end
     order = findall(!, picked)
     i = searchsortedfirst(order, start)
-    splice!(order, i:(i - 1), block)
+    splice!(order, i:(i - 1), moved)
     regroup_like(select(df, order), table)
 end
 

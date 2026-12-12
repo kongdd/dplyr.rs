@@ -29,9 +29,11 @@ function group_table(table, df, columns; add::Bool=false, drop::Bool=drop_policy
     regroup(df, keys, drop)
 end
 
-function counted_table(table, df, added; drop=drop_policy(table), options...)
-    out = count_rows(df, group_keys(table), added; drop, options...)
-    regroup_like(out, table)
+function counted_table(table, df, added; drop=drop_policy(table), tally=false, options...)
+    keys = group_keys(table)
+    out = count_rows(df, keys, added; drop, options...)
+    # count restores the input groups; tally is a summary over the existing keys.
+    regroup(out, tally ? keys[1:end-1] : keys, drop_policy(table))
 end
 
 function table_summary(table, plan)
@@ -139,13 +141,10 @@ function table_query(input, calls; post=true)
             nest_expr(table, verb, args)
         elseif verb === :filter
             table_filter_expr(table, call, args)
-        elseif needs_table_transform(verb, args)
+        elseif verb === :transmute || needs_table_transform(verb, args)
             result = across_expr(:(plain_table($table)), :(group_keys($table)), verb, args)
-            verb === :mutate ? :(regroup_like($result, $table)) : result
-        elseif verb === :transmute && !isempty(args)
-            result = across_expr(:(plain_table($table)), :(group_keys($table)), verb, args)
-            :(regroup_like($result, $table))
-        elseif verb === :mutate && !isempty(args)
+            verb === :summarise ? result : :(regroup_like($result, $table))
+        elseif verb === :mutate
             mutations = map(mutation, args)
             result = :(mutate_columns!(DataFrame(plain_table($table)), group_keys($table), [$(mutations...)]))
             :(regroup_like($result, $table))
@@ -213,6 +212,7 @@ function group_expr(table, verb, args)
         end
         push!(options, Expr(:kw, k, value))
     end
+    verb === :tally && push!(options, Expr(:kw, :tally, true))
     f = verb === :group_by ? :group_table : :counted_table
     df = :(plain_table($table))
     # Computed grouping keys are evaluated on the ungrouped input, even after group_by.
