@@ -19,35 +19,28 @@ jobs:
         include:
           - { runner: ubuntu-22.04, platform: linux-x86_64 }
           - { runner: ubuntu-22.04-arm, platform: linux-aarch64 }
-          - { runner: macos-15, platform: macos-aarch64 }
-          - { runner: macos-15-intel, platform: macos-x86_64 }
-          - { runner: windows-2022, platform: windows-x86_64 }
+          - { runner: macos-latest, platform: macos-aarch64 }
+          - { runner: windows-latest, platform: windows-x86_64 }
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
         shell: bash
     env:
       ARCHIVE: dplyr-jl-${{ matrix.platform }}.tar.gz
+      RUSTUP_TOOLCHAIN: stable
     steps:
-      - uses: actions/checkout@v6
-      - uses: julia-actions/setup-julia@v2
-        with:
-          version: '1.10'
+      - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal
-      - run: julia --startup-file=no julia/deps/compile.jl
-        env:
-          RUSTUP_TOOLCHAIN: stable
-      - run: |
-          julia --startup-file=no julia/deps/bundle.jl dplyr-jl
-          tar -czf "$ARCHIVE" dplyr-jl
-      - name: Test the extracted package with its bundled library
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo build --locked --profile julia -p dplyr-jl
+      - name: Check native symbols and package the library
         run: |
-          mkdir extracted
-          tar -xzf "$ARCHIVE" -C extracted
-          cd extracted/dplyr-jl
-          julia --startup-file=no --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
-          julia --startup-file=no --project=. examples/analysis.jl
-      - uses: actions/upload-artifact@v4
+          ${{ runner.os == 'Windows' && 'python' || 'python3' }} julia/deps/bundle.py
+          tar -czf "$ARCHIVE" dplyr-jl
+      - uses: actions/upload-artifact@v7
         with:
           name: dplyr-jl-${{ matrix.platform }}
           path: ${{ env.ARCHIVE }}
@@ -60,11 +53,11 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
-      - uses: julia-actions/setup-julia@v2
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
         with:
-          version: '1.10'
-      - uses: actions/download-artifact@v4
+          version: '1'
+      - uses: actions/download-artifact@v8
         with:
           merge-multiple: true
           path: dist

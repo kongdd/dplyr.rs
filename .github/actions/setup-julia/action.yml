@@ -1,0 +1,32 @@
+name: Set up Julia with cached dependencies
+description: Reuse Julia dependencies from main in pull requests.
+inputs:
+  paths:
+    description: Julia depot directories to cache
+    default: |
+      ~/.julia/registries
+      ~/.julia/packages
+      ~/.julia/artifacts
+      ~/.julia/compiled
+runs:
+  using: composite
+  steps:
+    - uses: julia-actions/setup-julia@v3
+      id: julia
+      with:
+        version: '1'
+    - id: cache
+      shell: bash
+      run: echo "prefix=julia-${{ runner.os }}-${{ runner.arch }}-${{ steps.julia.outputs.julia-version }}-" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v6
+      if: github.ref == 'refs/heads/main'
+      with:
+        path: ${{ inputs.paths }}
+        key: ${{ steps.cache.outputs.prefix }}${{ hashFiles('julia/Project.toml') }}
+        restore-keys: ${{ steps.cache.outputs.prefix }}
+    - uses: actions/cache/restore@v6
+      if: github.ref != 'refs/heads/main'
+      with:
+        path: ${{ inputs.paths }}
+        key: ${{ steps.cache.outputs.prefix }}${{ hashFiles('julia/Project.toml') }}
+        restore-keys: ${{ steps.cache.outputs.prefix }}

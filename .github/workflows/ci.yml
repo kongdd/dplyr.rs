@@ -20,8 +20,12 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo +stable fmt --all -- --check
       - run: cargo +stable clippy --workspace --all-targets -- -D warnings
       - if: runner.os != 'Linux'
@@ -35,9 +39,7 @@ jobs:
           cargo +stable llvm-cov --workspace --all-targets --lcov --output-path rust.lcov
       - run: cargo +stable run --example pipeline
       - if: runner.os == 'Linux'
-        uses: julia-actions/setup-julia@v2
-        with:
-          version: '1.10'
+        uses: ./.github/actions/setup-julia
       - name: Test Julia bindings
         if: runner.os == 'Linux'
         env:
@@ -51,7 +53,7 @@ jobs:
           directories: julia/src
       - name: Upload Rust coverage
         if: runner.os == 'Linux'
-        uses: codecov/codecov-action@v5
+        uses: codecov/codecov-action@v7
         with:
           files: rust.lcov
           flags: rust
@@ -60,7 +62,7 @@ jobs:
           fail_ci_if_error: true
       - name: Upload Julia coverage
         if: runner.os == 'Linux'
-        uses: codecov/codecov-action@v5
+        uses: codecov/codecov-action@v7
         with:
           files: lcov.info
           flags: julia
