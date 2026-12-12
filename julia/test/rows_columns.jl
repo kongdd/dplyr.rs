@@ -41,6 +41,11 @@ end
     pulled[1] = 0
     @test df.x[1] == 1
     @test (@dplyr df pull("id")) == df.id
+    front = @dplyr df relocate(id)
+    @test front == df[:, [:id, :g, :x, :y]]
+    @test all(c -> front[!, c] !== df[!, c], propertynames(df))
+    @test (@dplyr df relocate(id, g; after=y)) == df[:, [:x, :y, :id, :g]]
+    @test (@dplyr df relocate(starts_with("absent"); after=y)) == df
     @test names(@dplyr df relocate(x:y)) == ["x", "y", "g", "id"]
     @test names(@dplyr df relocate(g; after=y)) == ["x", "y", "g", "id"]
     @test names(@dplyr df relocate(y; before=where(is_integer))) == ["g", "y", "x", "id"]

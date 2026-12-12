@@ -69,7 +69,8 @@ function relocate_expr(table, df, args)
             key in (:before, :after) || throw(ArgumentError("unknown relocate option: $key"))
             isnothing(anchor) || throw(ArgumentError("relocate accepts only one of before and after"))
             value === :nothing && continue
-            anchor, after = relocate_specs(df, (value,)), key === :after
+            # Match the selector list type so anchors reuse the same compiled parser.
+            anchor, after = relocate_specs(df, Any[value]), key === :after
         else
             push!(cols, arg)
         end
@@ -78,28 +79,37 @@ function relocate_expr(table, df, args)
     :(relocate_table($table, $df, $(relocate_specs(df, cols)), $anchor, $after))
 end
 
-function relocate_indices(df, cols)
-    map(cols) do c
+function relocate_table(table, df, cols, anchor, after)
+    function index(c)
         i = columnindex(df, c)
         iszero(i) && throw(ArgumentError("unknown column: $c"))
         i
     end
-end
 
-function relocate_table(table, df, cols, anchor, after)
-    moved = relocate_indices(df, cols)
-    picked = falses(ncol(df))
-    picked[moved] .= true
-    # Anchors define an insertion point in the original order; they do not move.
+    # Anchors refer to the original order, even when they also move.
     start = if isnothing(anchor) || isempty(anchor)
         after ? ncol(df) + 1 : 1
     else
-        targets = relocate_indices(df, anchor)
-        after ? maximum(targets) + 1 : minimum(targets)
+        after ? maximum(index, anchor) + 1 : minimum(index, anchor)
     end
-    order = findall(!, picked)
-    i = searchsortedfirst(order, start)
-    splice!(order, i:(i - 1), moved)
+
+    # Build [moved, prefix, suffix] in one buffer, then swap the first two blocks.
+    order = Vector{Int}(undef, ncol(df))
+    picked = falses(length(order))
+    prefix = start - 1
+    for (i, c) in enumerate(cols)
+        j = index(c)
+        order[i] = j
+        picked[j] = true
+        prefix -= j < start
+    end
+    k = length(cols)
+    for j in eachindex(picked)
+        picked[j] && continue
+        k += 1
+        order[k] = j
+    end
+    prefix > 0 && circshift!(view(order, 1:prefix+length(cols)), prefix)
     regroup_like(select(df, order), table)
 end
 
