@@ -155,7 +155,9 @@ function table_query(input, calls; post=true)
                 :($(plan_bindings((call,))) ? table_summary($table, $(QuoteNode(p))) : $fallback)
             catch err
                 err isa ArgumentError || rethrow()
-                across_expr(:(plain_table($table)), :(group_keys($table)), verb, args)
+                fresh = i > 2 && reusable_groups(calls[i-2], args)
+                source = fresh ? table : :(plain_table($table))
+                across_expr(source, :(group_keys($table)), verb, args)
             end
         else
             throw(ArgumentError("unsupported table verb: $call"))
@@ -163,6 +165,19 @@ function table_query(input, calls; post=true)
         push!(body.args, :($table = $step))
     end
     :(let $table = $input; $body; $table end)
+end
+
+# External groups can omit rows. Reuse only the preceding plain group_by, and
+# only for direct calls: resolving a computed callable could mutate the keys.
+function reusable_groups(previous, args)
+    is_call(previous, :group_by) && length(previous.args) > 1 || return false
+    all(x -> x isa Symbol, previous.args[2:end]) || return false
+    for arg in args
+        Meta.isexpr(arg, :kw, 2) || return false
+        rhs = arg.args[2]
+        Meta.isexpr(rhs, :call) && all(x -> x isa Symbol, rhs.args) || return false
+    end
+    true
 end
 
 function group_expr(table, verb, args)

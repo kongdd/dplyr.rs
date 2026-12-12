@@ -126,7 +126,8 @@ function across_summarise(df, keys, operations; temporary=false)
     summarise_mutations(df, keys, mutations, temporary)
 end
 
-function summarise_mutations(df, keys, mutations::Vector{Mutation}, temporary)
+function summarise_mutations(source, keys, mutations::Vector{Mutation}, temporary)
+    df = source isa GroupedDataFrame ? parent(source) : source
     outputs = [m.name for m in mutations]
     allunique(outputs) || throw(ArgumentError("duplicate summary output names"))
     temporary || isdisjoint(keys, outputs) || throw(ArgumentError("summary output conflicts with a grouping column"))
@@ -152,7 +153,11 @@ function summarise_mutations(df, keys, mutations::Vector{Mutation}, temporary)
         isnothing(native) || return native
     end
     table, by = temporary || any(m -> m.f isa DistinctCount, mutations) ? comparison_keys(df, keys) : (df, keys)
-    groups = isempty(by) ? df : groupby(table, by; sort=!temporary)
+    groups = if source isa GroupedDataFrame && by === keys
+        source
+    else
+        isempty(by) ? df : groupby(table, by; sort=!temporary)
+    end
     specs = [isnothing(m.f) ? nrow => m.name : mutation_source(df, m, AcrossScalar(m)) for m in mutations]
     out = if by === keys && isdisjoint(keys, outputs)
         combine(groups, specs; threads=false)

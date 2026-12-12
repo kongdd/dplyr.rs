@@ -1,12 +1,20 @@
 function integer_reduction(x::StridedVector{Int64}, op::UInt32, bound::Int64)
     op == 16 && return isempty(x) ? Inf : Float64(minimum(x))
     op == 17 && return isempty(x) ? -Inf : Float64(maximum(x))
-    if !isempty(x)
+    # Bitwise OR bounds every magnitude, including abs(typemin(Int64)) as unsigned.
+    bits = UInt64(0)
+    acc = Int64(0)
+    @inbounds @simd for i in eachindex(x)
+        v = x[i]
+        bits |= unsigned(abs(v))
+        acc += v
+    end
+    if bits > bound
+        # The bound can be loose. Check before using the possibly wrapped sum.
         lo, hi = extrema(x)
-        # Every partial sum must fit exactly in Float64, regardless of reduction order.
         -bound <= lo && hi <= bound || return nothing
     end
-    total = Float64(sum(x))
+    total = Float64(acc)
     op == 15 ? total : total / length(x)
 end
 

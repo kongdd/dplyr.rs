@@ -41,6 +41,38 @@ using Test, DataFrames, dplyr
     @test_throws ArgumentError (@dplyr df summarize(total = sum(absent)))
 end
 
+@testset "Integer reduction exactness guard" begin
+    # 4 | 3 exceeds 5 even though both inputs are valid.
+    @test dplyr.integer_reduction(Int64[4, -3], UInt32(15), Int64(5)) === 1.0
+    for n in (1, 31, 256, 1001)
+        bound = (Int64(1) << 53) ÷ n
+        x = fill(-bound, n)
+        total(v) = dplyr.integer_reduction(v, UInt32(15), bound)
+        @test total(x) === Float64(-bound * n)
+        @test total(view(x, n:-1:1)) === total(x)
+        for outside in (bound + 1, -bound - 1, typemin(Int64), typemax(Int64))
+            x[end] = outside
+            @test isnothing(total(x))
+        end
+    end
+end
+
+@testset "Scalar summaries over fresh and external groups" begin
+    df = DataFrame(k=[2, 1, 2, 1], x=[10, 20, 30, 40])
+    calls = Int[]
+    f(x) = (push!(calls, first(x)); sum(x))
+    got = @dplyr df |> group_by(k) |> summarise(s=f(x), rows=n())
+    @test got == DataFrame(k=[1, 2], s=[60, 40], rows=UInt32[2, 2])
+    @test calls == [20, 10]
+    subset = groupby(df, :k; sort=true)[[2]]
+    @test (@dplyr subset summarise(s=f(x))) == DataFrame(k=[2], s=[40])
+    @test (@dplyr subset |> group_by(k) |> summarise(s=f(x))) == DataFrame(k=[2], s=[40])
+    # Resolving the callable can mutate the keys before the second grouping.
+    resolve() = (df.k .= 1; f)
+    @test (@dplyr df |> group_by(k) |> summarise(s=resolve()(x))) == DataFrame(k=[1], s=[100])
+    @test calls == [20, 10, 10, 10, 10]
+end
+
 @testset "Grouped summary prefix" begin
     df = DataFrame(species=["droid", missing, "droid", missing, "human"],
                    fleet=[2, 1, 2, 1, 1], mass=[missing, 3, 4, 2, 100])

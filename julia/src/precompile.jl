@@ -107,7 +107,7 @@ end
     write_column!(obs, groups, Mutation(:v3, [:v2], abs, true), obs.v2)
     # Compile DataFrames' multi-column scalar adapter, not a caller's function.
     delta = Mutation(:delta, [:v, :v2], (x, y) -> sum(x) - sum(y), false)
-    summarise_mutations(obs, groupcols, Mutation[delta], false)
+    summarise_mutations(groupby(obs, groupcols; sort=true), groupcols, Mutation[delta], false)
     # Exercise the result schema without calling Rust during package precompilation.
     DataFrame(AbstractVector[Int64[1], Float64[2], UInt32[1]], [:key, :value, :rows]; copycols=false)
     for T in (Int64, Float64, String)
