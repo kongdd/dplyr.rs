@@ -1,6 +1,7 @@
 module dplyr
 
 using DataFrames: AbstractDataFrame, DataFrame, Not, groupby, groupindices, nrow, select!, transform!
+using Dates: Date, DateTime
 using Libdl: dlext, dlopen, dlsym, dlsym_e
 using PrecompileTools: @compile_workload
 

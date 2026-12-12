@@ -14,7 +14,7 @@ function column_expression(x, bind)
         return x
     elseif Meta.isexpr(x, :call)
         f, args = first(x.args), x.args[2:end]
-        if f === :! && length(args) == 1 && is_call(args[1], :!) && length(args[1].args) == 2
+        if is_external(x)
             return esc(args[1].args[2])
         end
         if f in (:n, :row_number) && isempty(args)
@@ -182,7 +182,7 @@ function filter_condition(arg)
         name, _, negated = predicate
         return expression_mutation(:filter, arg, UnaryFilter(getfield(Base, name), negated))
     end
-    parts = literal_filter_parts(arg)
+    parts = comparison_parts(arg)
     isnothing(parts) && return expression_mutation(:filter, arg)
     idx, col, bound = parts
     col in column_constants && return expression_mutation(:filter, arg)

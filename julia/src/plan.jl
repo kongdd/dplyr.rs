@@ -13,16 +13,24 @@ function ordered_args(call)
         append!(args[3:end], (args[2]::Expr).args) : args[2:end]
 end
 
-function filter_parts(call)
+is_external(x) = is_call(x, :!) && length(x.args) == 2 &&
+                 is_call(x.args[2], :!) && length(x.args[2].args) == 2
+
+function filter_parts(call; external=false)
     length(call.args) == 2 || return nothing
-    literal_filter_parts(call.args[2])
+    comparison_parts(call.args[2]; external)
 end
 
-function literal_filter_parts(cond)
+function comparison_parts(cond; external=false)
     Meta.isexpr(cond, :call, 3) || return nothing
     op, x, value = cond.args
     k = findfirst(==(op), comparisons)
-    !isnothing(k) && x isa Symbol && x ∉ column_constants && value isa Union{Int64,Float64} ? (k, x, value) : nothing
+    !isnothing(k) && x isa Symbol && x ∉ column_constants || return nothing
+    value isa Union{Int64,Float64} && return (k, x, value)
+    # Only read a binding early, never evaluate an arbitrary !!expression.
+    external && is_external(value) || return nothing
+    name = value.args[2].args[2]
+    name isa Symbol ? (k, x, name) : nothing
 end
 
 function filter_expr(df, call)
@@ -102,7 +110,7 @@ function plan_bindings(calls; stable=false)
     names = Symbol[]
     for call in calls
         if is_call(call, :filter)
-            push!(names, comparisons[first(filter_parts(call))])
+            push!(names, comparisons[first(filter_parts(call; external=true))])
         elseif is_call(call, :summarise)
             for arg in ordered_args(call)
                 f = first(last(arg.args).args)
@@ -139,7 +147,9 @@ function after_literal_filters(calls, i)
     i
 end
 
-# Extend the existing summary plan only through an arrange: a trailing literal
+post_filter(op, col, value) = value isa Int64 ? Step(op, col, value, 0) : Step(op + 6, col, 0, value)
+
+# Extend the existing summary plan only through an arrange: a trailing
 # filter alone exposes a view of the *unfiltered* parent and cannot be elided.
 function post_query(table, calls, start)
     after_filters = after_literal_filters(calls, start)
@@ -155,13 +165,20 @@ function post_query(table, calls, start)
         return nothing
     end
     last_arrange = last_step = 0
+    bounds = Pair{Int,Symbol}[]
     for j in i+1:length(calls)
         call = calls[j]
-        if is_call(call, :filter) && !isnothing(filter_parts(call))
-            k, name, value = filter_parts(call)
+        if is_call(call, :filter)
+            parts = filter_parts(call; external=true)
+            isnothing(parts) && break
+            k, name, value = parts
             col = findfirst(==(name), p.outputs)
             isnothing(col) && break
-            push!(p.steps, value isa Int64 ? Step(17+k, col-1, value, 0) : Step(23+k, col-1, 0, value))
+            if value isa Symbol
+                push!(bounds, (length(p.steps) + 1) => value)
+                value = Int64(0)
+            end
+            push!(p.steps, post_filter(17+k, col-1, value))
         elseif is_call(call, :arrange) && length(call.args) > 1
             append_order!(p, ordered_args(call)) || break
             last_arrange, last_step = j, length(p.steps)
@@ -181,10 +198,16 @@ function post_query(table, calls, start)
     else
         table_query(table, segment; post=false)
     end
-    step = :(if postptr[] != C_NULL && $guard && post_supported($table, $(QuoteNode(p)))
-                 run_native($table, $(QuoteNode(p.inputs)), $(QuoteNode(p.steps)), $(QuoteNode(p.outputs)), postptr[])
-             else
-                 $fallback
+    args = Expr[]
+    for (idx, name) in bounds
+        idx > last_step && break
+        value = esc(name)
+        guard = :($guard && $(Expr(:isdefined, value)))
+        push!(args, :(($idx, $value)))
+    end
+    run = :(run_bound_post($table, $(QuoteNode(p)), $(args...)))
+    step = :(let result = postptr[] != C_NULL && $guard ? $run : nothing
+                 result === nothing ? $fallback : result
              end)
     step, last_arrange + 1
 end

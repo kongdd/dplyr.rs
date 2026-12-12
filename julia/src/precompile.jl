@@ -4,8 +4,20 @@
     macroexpand(@__MODULE__, :(@dplyr summarize(df; m = mean(a), s = sum(b, na_rm = true), n = n())))
     df = DataFrame(a=[1, 2], b=[3, 4])
     p = plan(:(summarise(m = mean(a), s = sum(b), n = n())))
-    precompile(post_supported, (DataFrame, typeof(p)))
+    precompile(run_bound_post, (DataFrame, typeof(p)))
+    for T in (Int64, Float64, Bool, String, Date, DateTime)
+        precompile(run_bound_post, (DataFrame, typeof(p), Tuple{Int, T}))
+    end
     table_summary(df, p)
+
+    # Compile dictionary binding and handoff without loading the native library.
+    for key in ("a", Date(2000), DateTime(2000), true)
+        keys = DataFrame(k=[key])
+        template = (inputs=[:k], steps=[Step(19, 0, 0, 0)], outputs=[:k])
+        data = bind_ranks(keys, template, Dict{Int,Any}(1 => key))
+        precompile(prepare, (typeof(data.k), Bool, Vector{Any}, Nothing))
+        precompile(length, (typeof(data.k),))
+    end
 end
 
 @compile_workload begin
@@ -67,7 +79,7 @@ precompile(native_string_ranks, (Vector{String}, Vector{Int64}))
 for T in (Int64, Float64, UInt32)
     precompile(unpack, (Type{T}, Ptr{Cvoid}, Csize_t, Ptr{UInt8}, Csize_t, Nothing))
 end
-for L in (Vector{String}, Vector{Union{Missing,String}}, PackedKeys)
+for L in (Vector{String}, Vector{Union{Missing,String}}, Vector{Date}, Vector{DateTime}, Vector{Bool}, PackedKeys)
     precompile(unpack, (Type{Int64}, Ptr{Cvoid}, Csize_t, Ptr{UInt8}, Csize_t, L))
 end
 @compile_workload begin

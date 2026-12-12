@@ -1,6 +1,6 @@
 module NativeSegmentTests
 
-using Test, DataFrames, dplyr
+using Test, DataFrames, Dates, dplyr
 
 # Count actual ABI crossings, not syntax matches in a macro expansion.
 const native = Ref{Ptr{Cvoid}}(C_NULL)
@@ -15,6 +15,10 @@ end
     df = DataFrame(k=[2, 1, 2, 3], x=[4, 3, 8, 2])
     original = copy(df)
     query(d) = @dplyr d |> group_by(k) |> summarise(total=sum(x)) |> filter(total > 1) |> arrange(desc(total))
+    above(d, level) = @dplyr d |> group_by(k) |> summarise(total=sum(x)) |>
+        filter(total > !!level) |> arrange(desc(total))
+    from_key(d, level) = @dplyr d |> group_by(k) |> summarise(rows=n()) |>
+        filter(k >= !!level) |> arrange(k)
     native[] = dplyr.postptr[]
     countedptr = @cfunction(counted, Ptr{Cchar}, (Ptr{dplyr.Input}, Csize_t, Csize_t, Ptr{dplyr.Step}, Csize_t, Ptr{Cvoid}, Ptr{Cvoid}))
     try
@@ -24,6 +28,72 @@ end
             @test query(df) == DataFrame(k=[2, 1, 3], total=[12., 3., 2.])
             @test segments == (entry == C_NULL ? [] : [[12, 15, 18, 30]])
             empty!(segments)
+
+            # Reuse one expansion with different values and numeric representations.
+            @test above(df, 2).k == [2, 1]
+            @test above(df, 3.5).k == [2]
+            @test above(df, 12).k == Int[]
+            expected = [[12, 15, 18, 30], [12, 15, 24, 30], [12, 15, 18, 30]]
+            @test segments == (entry == C_NULL ? [] : expected)
+            empty!(segments)
+
+            let lo = 2, hi = 12.0
+                out = @dplyr df |> group_by(k) |> summarise(total=sum(x)) |>
+                    filter(total > !!lo) |> filter(total < !!hi) |> arrange(k)
+                @test out.k == [1]
+                @test segments == (entry == C_NULL ? [] : [[12, 15, 18, 26, 30]])
+            end
+            empty!(segments)
+            for (keys, level, expected) in (
+                (["南", "东", "南"], "北", ["南"]),
+                (Date.([2021, 2023, 2021]), Date(2022), [Date(2023)]),
+                (DateTime.([2023, 2021, 2021]), DateTime(2023), [DateTime(2023)]),
+                (BitVector([true, false, true]), true, [true]),
+                ([1, 2, 3], Int32(2), [2, 3]),
+                ([1., 2., 3.], 1.5f0, [2., 3.]))
+                data = DataFrame(k=keys)
+                got = from_key(data, level)
+                @test got.k == expected && eltype(got.k) === eltype(keys)
+                @test got.rows == [count(==(x), keys) for x in expected]
+                @test data.k == keys
+                op = level isa Float32 ? 25 : 19
+                @test segments == (entry == C_NULL ? [] : [[12, 13, op, 30]])
+                empty!(segments)
+            end
+
+            let site = "北", day = Date(2020), flag = true, level = 5
+                data = DataFrame(site=["北", "南", "北", "北"], day=Date.([2020, 2020, 2020, 2021]),
+                                 flag=[true, false, true, true], x=[4, 5, 6, 7])
+                got = @dplyr data |> group_by(site, day, flag) |> summarise(total=sum(x)) |>
+                    filter(site == !!site) |> filter(day >= !!day) |> filter(flag == !!flag) |>
+                    filter(total > !!level) |> arrange(desc(total))
+                @test got.total == [10, 7] && got.day == [Date(2020), Date(2021)]
+                @test segments == (entry == C_NULL ? [] : [[12, 12, 12, 15, 22, 19, 22, 18, 30]])
+            end
+            empty!(segments)
+            let data = DataFrame(k=group_key(["c", "a", "a"])), level = "b"
+                got = @dplyr data |> group_by(k) |> summarise(rows=n()) |>
+                    filter(k == !!level) |> arrange(k)
+                @test isempty(got.k) && eltype(got.k) === String
+                @test segments == (entry == C_NULL ? [] : [[12, 13, 22, 30]])
+            end
+            empty!(segments)
+            let data = DataFrame(k=[missing, "a", "c", "d"]), lo = "b", hi = "d"
+                got = @dplyr data |> group_by(k) |> summarise(rows=n()) |>
+                    filter(k > !!lo) |> filter(k != !!hi) |> arrange(k)
+                @test got.k == ["c"]
+                @test segments == (entry == C_NULL ? [] : [[12, 13, 20, 18, 20, 23, 30]])
+            end
+            empty!(segments)
+            @test above(df, [3, 11, 1]).k == [2, 3]
+            @test above(df, missing).k == Int[]
+            @test above(df, 2^53 + 1).k == Int[]
+            let level = 3, (>) = (a, b) -> a < b
+                out = @dplyr df |> group_by(k) |> summarise(total=sum(x)) |>
+                    filter(total > !!level) |> arrange(k)
+                @test out.k == [3]
+            end
+            @test isempty(segments)
 
             # A partial second sort must not leak its first key into the native plan.
             partial = @dplyr df |> group_by(k) |> summarise(total=sum(x)) |>
