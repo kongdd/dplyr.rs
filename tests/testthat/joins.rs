@@ -1,4 +1,4 @@
-use dplyr::{join_left, join_right, semi_join, PolarsResult};
+use dplyr::{PolarsResult, join_left, join_right, semi_join};
 use polars::df;
 
 // test-join.R:3,32 — keep x's order, even when the key is last in y.

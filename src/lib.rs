@@ -12,8 +12,8 @@ mod join;
 pub use copy::{copy, deepcopy};
 pub use expr::*;
 pub use frame::*;
+pub use io::{CsvReadOptions, NullValues, auto_read, auto_write, read_csv_with, write_csv_with};
 pub use io::{auto_read as fread, auto_write as fwrite};
-pub use io::{auto_read, auto_write, read_csv_with, write_csv_with, CsvReadOptions, NullValues};
 pub use join::{join_left, join_right, semi_join, slice_ranges};
 
 #[doc(hidden)]

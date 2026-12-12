@@ -1,4 +1,4 @@
-use dplyr::{data_table, dt, PolarsResult, R};
+use dplyr::{PolarsResult, R, data_table, dt};
 
 fn main() -> PolarsResult<()> {
     let data = data_table!(

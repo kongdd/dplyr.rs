@@ -1,6 +1,6 @@
 //! Compare the dplyr and Polars forms of the station query in Paper.typ.
-use dplyr::{fread, fwrite, DataFrame, PolarsResult, R};
-use polars::prelude::{col, lit, IntoLazy, SortMultipleOptions};
+use dplyr::{DataFrame, PolarsResult, R, fread, fwrite};
+use polars::prelude::{IntoLazy, SortMultipleOptions, col, lit};
 use std::{env, hint::black_box, time::Instant};
 
 fn peaks(data: DataFrame, level: i64) -> PolarsResult<DataFrame> {

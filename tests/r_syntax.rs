@@ -1,5 +1,5 @@
-use dplyr::{data_table, dt, tibble, R};
 use dplyr::{DataFrame, DataType, PolarsResult};
+use dplyr::{R, data_table, dt, tibble};
 
 fn ids(data: &DataFrame) -> Vec<i32> {
     data.column("id").unwrap().i32().unwrap().into_no_null_iter().collect()

@@ -1,4 +1,4 @@
-use dplyr::{copy, data_table, deepcopy, PolarsResult};
+use dplyr::{PolarsResult, copy, data_table, deepcopy};
 
 #[test]
 fn shallow_copy_shares_values_but_deepcopy_detaches_them() -> PolarsResult<()> {

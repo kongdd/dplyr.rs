@@ -1,5 +1,5 @@
 //! 分组、列选择与管道操作；保留 dplyr / data.table 各自的规则。
-use crate::expr::{col, is_na, RExpr};
+use crate::expr::{RExpr, col, is_na};
 use polars::prelude::{self as pl, IntoLazy, LazyFrame, Schema, SortMultipleOptions};
 pub use polars::prelude::{
     Column, DataFrame, DataType, NamedFrom, PolarsError, PolarsResult, Series,
@@ -620,11 +620,7 @@ impl Frame {
             let pos = pl::col(&pos_name);
             let mut group_keys: Vec<_> = groups.iter().map(pl::col).collect();
             let over_groups = |e: pl::Expr| {
-                if group_keys.is_empty() {
-                    Ok(e)
-                } else {
-                    e.over(&group_keys)
-                }
+                if group_keys.is_empty() { Ok(e) } else { e.over(&group_keys) }
             };
 
             let mut keys = match order {

@@ -1,6 +1,6 @@
 use dplyr::{
-    auto_read, auto_write, data_table, fread, fwrite, read_csv_with, write_csv_with,
-    CsvReadOptions, NullValues, PolarsResult, R,
+    CsvReadOptions, NullValues, PolarsResult, R, auto_read, auto_write, data_table, fread, fwrite,
+    read_csv_with, write_csv_with,
 };
 use std::fs;
 use tempfile::tempdir;

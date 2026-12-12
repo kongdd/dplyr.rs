@@ -1,4 +1,4 @@
-use dplyr::{data_table, PolarsResult, R};
+use dplyr::{PolarsResult, R, data_table};
 
 #[test]
 fn distinct_keeps_first_rows_in_input_order() -> PolarsResult<()> {

@@ -1,4 +1,4 @@
-use dplyr::{data_table, join_left, join_right, semi_join, slice_ranges, Frame, PolarsResult, R};
+use dplyr::{Frame, PolarsResult, R, data_table, join_left, join_right, semi_join, slice_ranges};
 
 #[test]
 fn gap_threshold_and_missing_rows() -> PolarsResult<()> {

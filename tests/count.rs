@@ -1,4 +1,4 @@
-use dplyr::{col, data_table, CountOptions, PolarsResult, R};
+use dplyr::{CountOptions, PolarsResult, R, col, data_table};
 
 #[test]
 fn counts_rows_and_resolves_output_names() -> PolarsResult<()> {
