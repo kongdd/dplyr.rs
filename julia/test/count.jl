@@ -23,6 +23,11 @@ using dplyr: count_rows
 end
 
 @testset "weighted and sorted counts" begin
+    ints = DataFrame(k=["b", "a", "b", "b"], g=[1, missing, 2, 1], w=[7, 3, 4, -7])
+    @test isequal(count_rows(ints, [:k], [:g]; wt=:w),
+                  DataFrame(k=["a", "b", "b"], g=[missing, 1, 2], n=[3, 0, 4]))
+    @test count_rows(ints[1:0, :], [:k], [:g]; wt=:w).n == Int[]
+
     df = DataFrame(g=[3, 1, 2, 1, 2, 3, 3, 4, 4],
                    w=[2.0, missing, NaN, NaN, 2.0, missing, NaN, -Inf, Inf])
     @test isequal(count_rows(df, Symbol[], [:g]; wt=:w), DataFrame(g=1:4, n=[0.0, 2.0, 2.0, NaN]))

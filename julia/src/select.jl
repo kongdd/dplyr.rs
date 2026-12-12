@@ -95,10 +95,7 @@ end
 
 function borrowable_columns(df)
     df isa DataFrame && isempty(metadatakeys(df)) && isempty(colmetadatakeys(df)) || return false
-    for col in eachcol(df)
-        col isa Vector{<:Union{Missing,Bool,Base.BitInteger,Base.IEEEFloat,String}} || return false
-    end
-    true
+    all(col -> col isa Vector{<:Union{Missing,Bool,Base.BitInteger,Base.IEEEFloat,String}}, eachcol(df))
 end
 
 function select_expr(table, verb::Symbol, args, borrow)
@@ -190,8 +187,12 @@ function select_table(table, specs, borrow)
         end
     end
     projection = vcat(required, projection)
-    allunique(last(p) for p in projection) || throw(ArgumentError("duplicate output column name in select"))
+    names = last.(projection)
+    allunique(names) || throw(ArgumentError("duplicate output column name in select"))
     # An N×0 projection would silently become 0×0 and make a subsequent count() wrong.
     isempty(projection) && nrow(df) > 0 && throw(ArgumentError("DataFrames cannot retain rows without columns"))
-    regroup(select(df, projection; copycols=!borrow), outkeys, drop_policy(table))
+    # Skip pair transformations on plain frames; views use a different gather path.
+    plain = df isa DataFrame && all(p -> first(p) === last(p), projection)
+    cols = plain ? names : projection
+    regroup(select(df, cols; copycols=!borrow), outkeys, drop_policy(table))
 end

@@ -57,6 +57,19 @@ function expand_count_rows(observed, by, target, domains, z)
     out
 end
 
+# Integer sums are order-independent. Accumulate in input order without building group views.
+function integer_counts(df, groups, by, target, weight::Vector{Int})
+    rows = zeros(Int, length(groups))
+    totals = zeros(Int, length(groups))
+    for (row, id) in enumerate(groupindices(groups))
+        iszero(rows[id]) && (rows[id] = row)
+        totals[id] += weight[row]
+    end
+    out = gather_rows(df, rows, by)
+    out[!, target] = totals
+    out
+end
+
 function count_rows(df::AbstractDataFrame, keys::Vector{Symbol}, added::Vector{Symbol};
                     wt::Union{Nothing,Symbol}=nothing, sort::Bool=false,
                     name::Union{Nothing,Symbol,AbstractString}=nothing, drop::Bool=true)
@@ -76,8 +89,13 @@ function count_rows(df::AbstractDataFrame, keys::Vector{Symbol}, added::Vector{S
     domains = drop ? nothing : [count_domain(df[!, k]) for k in by]
     expand = !isnothing(domains) && any(!isnothing, domains)
     target = name in by ? gensym(name) : name
-    tally = isnothing(wt) ? nrow => target : wt => (v -> count_weight(v, z)) => target
-    out = combine(groupby(df, by; sort=!expand), tally)
+    groups = groupby(df, by; sort=!expand)
+    out = if weight isa Vector{Int}
+        integer_counts(df, groups, by, target, weight)
+    else
+        tally = isnothing(wt) ? nrow => target : wt => (v -> count_weight(v, z)) => target
+        combine(groups, tally)
+    end
     expand && (out = expand_count_rows(out, by, target, domains, z))
     if target !== name
         # An explicit output name may replace a grouping column, as in summarise.

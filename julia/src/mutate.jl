@@ -1,4 +1,4 @@
-using DataFrames: AsTable, colmetadatakeys, metadatakeys, ncol
+using DataFrames: AsTable, colmetadatakeys, columnindex, metadatakeys, ncol
 
 # A concrete callable keeps DataFrames from compiling its transform for each new UDF.
 struct Mutation <: Function
@@ -33,6 +33,24 @@ function mutation_source(table, m, f)
     df = table isa GroupedDataFrame ? parent(table) : table
     ncol(df) > 0 && isempty(colmetadatakeys(df)) && return 1 => f => m.name
     AsTable(:) => ContextColumn(f) => m.name
+end
+
+# Intermediate steps only need their own header. On the last step, copy all
+# columns except the one the broadcast is about to replace.
+function mutation_frame(table, safe, target)
+    # For short columns the checks cost more than the copy.
+    safe && table isa DataFrame && nrow(table) >= 4096 || return DataFrame(plain_table(table))
+    isnothing(target) && return copy(table; copycols=!borrowable_columns(table))
+    # Skipping one column rarely pays on wide frames. Keep DataFrames' parallel copy, too.
+    ncol(table) > 16 && return copy(table)
+    Threads.nthreads() > 1 && nrow(table) >= 100_000 && return copy(table)
+    dest = columnindex(table, target)
+    dest > 0 && borrowable_columns(table) || return copy(table)
+    out = copy(table; copycols=false)
+    for j in 1:ncol(table)
+        j == dest || (out[!, j] = copy(table[!, j]))
+    end
+    out
 end
 
 function transform_column!(table, m)

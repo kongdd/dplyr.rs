@@ -5,6 +5,43 @@ fn step(op: u32, column: u32, integer: i64) -> Step {
 }
 
 #[test]
+fn packed_groups_keep_key_order_and_allow_reducing_a_key() -> PolarsResult<()> {
+    let data = df!(
+        "0" => [i64::MIN + 1, i64::MIN, i64::MIN, i64::MIN + 1],
+        "1" => [7i64; 4],
+        "2" => [-2i64, 5, -2, -2],
+    )?;
+    let steps = [step(12, 0, 0), step(12, 1, 0), step(12, 2, 0), step(15, 2, 0), step(13, 0, 0)];
+    assert!(packed_key(&data, &steps).is_some());
+    let out = query(data, &steps)?;
+    let expected = df!(
+        "a" => [i64::MIN, i64::MIN, i64::MIN + 1], "b" => [7i64; 3],
+        "c" => [-2i64, 5, -2], "total" => [-2.0, 5.0, -4.0], "n" => [1u32, 1, 2],
+    )?;
+    assert_eq!(out.shape(), expected.shape());
+    for (a, b) in out.columns().iter().zip(expected.columns()) {
+        assert_eq!(a.dtype(), b.dtype());
+        assert!(a.equals(b));
+    }
+    Ok(())
+}
+
+#[test]
+fn packed_groups_reject_missing_or_overflowing_keys() -> PolarsResult<()> {
+    let steps = [step(12, 0, 0), step(12, 1, 0)];
+    let limit = df!("0" => [0i64, i64::MAX], "1" => [1i64, 1])?;
+    assert!(packed_key(&limit, &steps).is_some());
+    for data in [
+        df!("0" => [i64::MIN, i64::MAX], "1" => [0i64, 1])?,
+        df!("0" => [0i64, i64::MAX], "1" => [0i64, 1])?,
+        df!("0" => [Some(0i64), None], "1" => [0i64, 1])?,
+    ] {
+        assert!(packed_key(&data, &steps).is_none());
+    }
+    Ok(())
+}
+
+#[test]
 fn filters_and_stable_sorts_address_summary_outputs() -> PolarsResult<()> {
     let data = df!("0" => [2i64, 4, 6, 6, 4, 8, 6], "1" => [2i64, 1, 3, 2, 4, 4, 3])?;
     let summary = query(data, &[step(12, 1, 0), step(15, 0, 0), step(13, 0, 0)])?;

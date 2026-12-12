@@ -9,12 +9,16 @@
 end
 
 @compile_workload begin
-    df = DataFrame(label=["a", "b"], value=[1.0, 2.0], score=Union{Missing,Float64}[1.0, missing])
+    df = DataFrame(label=["a", "b"], id=[1, 2], value=[1.0, 2.0],
+                   score=Union{Missing,Float64}[1.0, missing])
     df[[2, 1], :]
+    borrowable_columns(df)
     # A row filter returns an indexed view, not a DataFrame.
     rows = view(df, [2, 1], :)
     arrange_table(rows, ((:label, false),))
     select_table(rows, SelectionSpec[(false, :label, nothing)], false)
+    # DataFrames dispatches separately for multiple columns and each source type.
+    @dplyr rows select(label, id, value)
     order_expr(:table, :arrange, Any[:key])
     order_expr(:(view(table, :, :)), :arrange, Any[:key])
 end
@@ -33,11 +37,13 @@ end
 
 # Compile the schema-independent entry points at package installation, not on the first query.
 precompile(var"@dplyr", (LineNumberNode, Module, Expr))
+precompile(var"@dplyr", (LineNumberNode, Module, Symbol, Expr))
 precompile(expression_mutation, (Symbol, Expr))
 precompile(filter_condition, (Expr,))
 precompile(unary_filter_parts, (Expr,))
 precompile(filter_rows, (DataFrame, Vector{Symbol}, Vector{Mutation}))
 precompile(borrowable_columns, (DataFrame,))
+precompile(mutation_frame, (DataFrame, Bool, Nothing))
 precompile(summarise_mutations, (DataFrame, Vector{Symbol}, Vector{Mutation}, Bool))
 for K in (Int, String), A in (Int, Float64), B in (Int, Float64)
     precompile(join_filter_rows, (Vector{K}, Vector{K}, Vector{A}, Vector{B}))
@@ -45,6 +51,8 @@ end
 # Cache independently dispatched column copies, not Base indexing.
 for T in (Bool, Int32, UInt32, Int, Float32, Float64, String), K in (T, Union{Missing,T})
     precompile(gather_column, (Vector{K}, Vector{Int}))
+    precompile(gather_column, (Vector{K}, Colon))
+    precompile(left_join_column, (Vector{K}, Vector{Int}))
 end
 precompile(row_mutation, (Symbol, Vector{Symbol}, Any, Module, Symbol))
 precompile(table_query, (Symbol, Vector{Any}))
@@ -77,8 +85,10 @@ end
     obs = DataFrame(a=["j", "k"], b=["x", "y"], i=[1, 2], v=[1., 2.])
     # Compile the Julia-only table verbs on a tiny frame, never on user data or user functions.
     @dplyr obs select(a, v)
+    @dplyr obs select(label=a, v)
     @dplyr obs rename(value = v)
-    @dplyr obs left_join(DataFrame(a=["k"], label=[1]); by=a)
+    # Duplicate keys also exercise the DataFrames fallback.
+    @dplyr obs left_join(DataFrame(a=["k", "k"], label=[1, 2]); by=a)
     @dplyr obs inner_join(DataFrame(i=[2], label=[1]); by=i)
     @dplyr obs bind_rows(obs)
     @dplyr obs bind_rows(DataFrame(i=[3]))
@@ -134,6 +144,10 @@ end
     df = DataFrame(units=[1, 2], score=Union{Missing,Float64}[missing, 2.0], weight=[1.0, Inf])
     @dplyr df filter(units > 0, !ismissing(score), isfinite(weight))
     @dplyr df filter(units == weight)
+    for op in comparisons
+        filter_condition(Expr(:call, op, :units, 1))
+        _before_mutate(df, getfield(Base, op), :units, 1)
+    end
     for values in ([1, 1], [1., 1.], ["a", "a"])
         df = DataFrame(value=values)
         @dplyr df distinct(value)

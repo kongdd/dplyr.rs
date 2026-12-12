@@ -121,6 +121,11 @@ end
 
     tagged = metadata!(copy(df), "source", "select"; style=:note)
     colmetadata!(tagged, :x, "unit", "m"; style=:note)
+    projected = @dplyr tagged select(x, g)
+    @test projected == tagged[:, [:x, :g]]
+    @test projected.x !== tagged.x
+    @test metadata(projected, "source") == "select"
+    @test colmetadata(projected, :x, "unit") == "m"
     moved = @dplyr tagged rename(y=x, x=y)
     @test metadata(moved, "source") == "select"
     @test colmetadata(moved, :y, "unit") == "m"

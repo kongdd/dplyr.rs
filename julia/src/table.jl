@@ -146,7 +146,8 @@ function table_query(input, calls; post=true)
             verb === :summarise ? result : :(regroup_like($result, $table))
         elseif verb === :mutate
             mutations = map(mutation, args)
-            result = :(mutate_columns!(DataFrame(plain_table($table)), group_keys($table), [$(mutations...)]))
+            source = mutate_input(table, args, calls, i)
+            result = :(mutate_columns!($source, group_keys($table), [$(mutations...)]))
             :(regroup_like($result, $table))
         elseif verb === :summarise
             try

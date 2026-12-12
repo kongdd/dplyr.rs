@@ -53,12 +53,12 @@ end
 
 function join_table(table, other, verb; by=nothing, na_matches=:na, makeunique::Bool=true)
     lhs, rhs = plain_table(table), plain_table(other)
-    if verb === :inner_join && na_matches === :na && makeunique &&
+    if verb in (:inner_join, :left_join) && na_matches === :na && makeunique &&
        table isa DataFrame && other isa DataFrame &&
        by isa Vector{Union{Symbol,Pair{Symbol,Symbol}}} && length(by) == 1
         key = only(by)
         if key isa Symbol || first(key) === last(key)
-            out = unique_right_join(lhs, rhs, key isa Symbol ? key : first(key))
+            out = unique_right_join(lhs, rhs, key isa Symbol ? key : first(key), verb)
             isnothing(out) || return out
         end
     end
@@ -84,10 +84,12 @@ function join_table(table, other, verb; by=nothing, na_matches=:na, makeunique::
     regroup_like(out, table)
 end
 
-@noinline function unique_right_join(lhs::DataFrame, rhs::DataFrame, key::Symbol)
+@noinline function unique_right_join(lhs::DataFrame, rhs::DataFrame, key::Symbol, verb=:inner_join)
     hasproperty(lhs, key) && hasproperty(rhs, key) || return nothing
+    left = verb === :left_join
     lkey, rkey = lhs[!, key], rhs[!, key]
-    lkey isa Vector{Int} && rkey isa Vector{Int} || return nothing
+    typeof(lkey) === typeof(rkey) || return nothing
+    lkey isa Vector{Int} || (left && lkey isa Vector{String}) || return nothing
     names, rnames = propertynames(lhs), propertynames(rhs)
     for name in rnames
         name === key || !hasproperty(lhs, name) || return nothing
@@ -98,7 +100,7 @@ end
             length(col) == n && gatherable(col) || return nothing
         end
     end
-    rows = unique_right_rows(lkey, rkey)
+    rows = left ? left_join_rows(lkey, rkey) : unique_right_rows(lkey, rkey)
     isnothing(rows) && return nothing
     lrows, rrows = rows
     columns = AbstractVector[]
@@ -108,9 +110,24 @@ end
     for name in rnames
         name === key && continue
         push!(names, name)
-        push!(columns, gather_column(rhs[!, name], rrows))
+        col = rhs[!, name]
+        push!(columns, left ? left_join_column(col, rrows) : gather_column(col, rrows))
     end
     DataFrame(columns, names; copycols=false)
+end
+
+function left_join_rows(lkey::Vector{K}, rkey::Vector{K}) where K
+    lookup = hash_right_lookup(rkey)
+    isnothing(lookup) ? nothing : (:, map(lookup, lkey))
+end
+
+# DataFrames widens right columns even when every left key matches.
+function left_join_column(col::Vector{T}, rows::Vector{Int}) where T
+    out = Vector{Union{Missing,T}}(undef, length(rows))
+    for (i, j) in pairs(rows)
+        out[i] = iszero(j) ? missing : col[j]
+    end
+    out
 end
 
 function dense_right_lookup(rkey::Vector{Int})
@@ -153,6 +170,7 @@ end
 
 # Keep checked indexing behind a package-owned specialization for each storage type.
 @noinline gather_column(col::Vector, rows::Vector{Int}) = col[rows]
+@noinline gather_column(col::Vector, ::Colon) = copy(col)
 
 # Let DataFrames handle custom storage, metadata and parallel column copies.
 function gather_rows(df, rows, cols=:)
@@ -242,11 +260,16 @@ function join_filter_rows(lkey::Vector{K}, rkey::Vector{K}, a, b) where K
         lookup = dense_right_lookup(rkey)
         isnothing(lookup) || return matching_rows(lookup, lkey, a, b)
     end
+    lookup = hash_right_lookup(rkey)
+    isnothing(lookup) ? nothing : matching_rows(lookup, lkey, a, b)
+end
+
+function hash_right_lookup(rkey::Vector{K}) where K
     index = Dict{K,Int}()
     for j in eachindex(rkey)
         get!(index, rkey[j], j) == j || return nothing
     end
-    matching_rows(k -> get(index, k, 0), lkey, a, b)
+    k -> get(index, k, 0)
 end
 
 function matching_rows(lookup::F, lkey, a, b) where F

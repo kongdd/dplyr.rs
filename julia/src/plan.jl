@@ -225,6 +225,35 @@ function mutate_tail(keys, tail)
     (full=full, compact=isdisjoint(keys, compact.inputs) ? compact : nothing)
 end
 
+function arithmetic_bindings!(ops, @nospecialize(x))
+    x isa Symbol && return x ∉ column_constants
+    x isa LiftNumber && return true
+    Meta.isexpr(x, :call) || return false
+    f = first(x.args)
+    f isa Symbol && f in (:+, :-, :*, :/, :^, :%, :abs, :abs2, :sqrt, :log, :exp) || return false
+    push!(ops, f)
+    for arg in x.args[2:end]
+        arithmetic_bindings!(ops, arg) || return false
+    end
+    true
+end
+
+# Only borrow across arithmetic. A later callable can mutate its input even
+# while being resolved, so its own step must copy before evaluating arguments.
+function mutate_input(table, args, calls, next)
+    fallback = :(DataFrame(plain_table($table)))
+    intermediate = next <= length(calls) && is_call(calls[next], :mutate) &&
+                   !has_local_by(calls[next]) && !needs_table_transform(:mutate, ordered_args(calls[next]))
+    intermediate || (length(args) == 1 && Meta.isexpr(only(args).args[2], :call)) || return fallback
+    ops = Symbol[]
+    for arg in args
+        arithmetic_bindings!(ops, arg.args[2]) || return fallback
+    end
+    guard = reduce((a, b) -> :($a && $b), (builtin_binding(f) for f in unique(ops)); init=true)
+    target = intermediate ? nothing : first(only(args).args)
+    :(mutation_frame($table, $guard, $(QuoteNode(target))))
+end
+
 function mutate_query(df, calls, last_mutate)
     keys = Symbol[]
     for (i, call) in enumerate(calls[1:last_mutate])
@@ -236,9 +265,11 @@ function mutate_query(df, calls, last_mutate)
             append!(keys, cols)
         elseif is_call(call, :mutate)
             length(call.args) > 1 || throw(ArgumentError("expected mutate(name = f(column), ...)"))
-            mutations = map(mutation, call.args[2:end])
+            args = call.args[2:end]
+            mutations = map(mutation, args)
+            input = isempty(keys) ? mutate_input(df, args, calls, i+1) : :(DataFrame($df))
             tail = i == last_mutate ? mutate_tail(keys, calls[i+1:end]) : nothing
-            df = :(_mutate!(DataFrame($df), $(QuoteNode(copy(keys))), [$(mutations...)], $(QuoteNode(tail))))
+            df = :(_mutate!($input, $(QuoteNode(copy(keys))), [$(mutations...)], $(QuoteNode(tail))))
         else
             throw(ArgumentError("expected filter, group_by or mutate; got $call"))
         end

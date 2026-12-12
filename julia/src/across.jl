@@ -85,7 +85,7 @@ function packed_across(df, keys, mutations)
     groups = groupby(table, last(propertynames(table)); sort=true)
     labels = [k => first => k for k in keys]
     specs = [isnothing(m.f) ? first(keys) => (x -> UInt32(length(x))) => m.name :
-             only(m.inputs) => m.f => m.name for m in mutations]
+             m.inputs[1] => m.f => m.name for m in mutations]
     combine(groups, labels, specs; keepkeys=false, threads=false)
 end
 
@@ -186,7 +186,8 @@ function across_options(options)
         Meta.isexpr(opt, :kw, 2) || throw(ArgumentError("expected an across keyword: $opt"))
         key, value = opt.args
         valid = key === :names && value isa String || key === :na_rm && value isa Bool
-        valid && !haskey(result, key) || throw(ArgumentError("invalid or repeated across option: $opt"))
+        valid && key isa Symbol && !haskey(result, key) ||
+            throw(ArgumentError("invalid or repeated across option: $opt"))
         result[key] = value
     end
     result

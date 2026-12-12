@@ -58,6 +58,58 @@ end
     @test calls == [3]
 end
 
+@testset "consecutive mutations" begin
+    copies = 2048
+    df = repeat(DataFrame(g=[1, 2, 1], x=[2, 4, 6], y=[3, 1, 2]), copies)
+    original = copy(df)
+    out = @dplyr df |> mutate(a=x+y, x=a-y) |> mutate(b=abs(x-a)) |> mutate(c=a+b)
+    @test out.c == repeat([8, 6, 10], copies)
+    @test all(!Base.mightalias(df[!, k], out[!, k]) for k in propertynames(df))
+    @test (@dplyr df |> mutate(a=x+y) |> mutate(b=a*2) |> summarise(s=sum(b))).s == [36 * copies]
+
+    # A callable can change the input even before the first row is evaluated.
+    let source = copy(df)
+        resolve() = (source.x .= 0; identity)
+        got = @dplyr source |> mutate(a=x+y) |> mutate(b=resolve()(x))
+        @test got.b == df.x && all(iszero, source.x)
+    end
+    let source = copy(df), (+) = (a, b) -> (source.y .= 0; a - b)
+        got = @dplyr source |> mutate(a=x+y) |> mutate(b=y*2)
+        @test got.a == df.x .- df.y && got.b == 2 .* df.y
+    end
+    fail(x) = (x .= 0; error("stop"))
+    @test_throws ErrorException (@dplyr df |> mutate(a=x+y) |> mutate(b=fail(x)))
+    @test df == original
+
+    grouped = groupby(df, :g)
+    got = @dplyr grouped |> mutate(g=g*0) |> mutate(s=sum(x))
+    @test groupcols(got) == [:g] && all(==(12 * copies), parent(got).s)
+    tagged = metadata!(copy(df), "source", "obs"; style=:note)
+    colmetadata!(tagged, :y, "unit", "m"; style=:note)
+    got = @dplyr tagged |> mutate(a=x+y) |> mutate(b=a*2)
+    @test metadata(got, "source") == "obs" && colmetadata(got, :y, "unit") == "m"
+end
+
+@testset "mutate replaces a column without sharing inputs" begin
+    df = DataFrame(x=-4096:4095, y=ones(8192))
+    df[!, :alias] = df.x
+    out = @dplyr mutate(df, x=x + y)
+    @test out == DataFrame(x=df.x .+ df.y, y=df.y, alias=df.x)
+    @test all(c -> out[!, c] !== df[!, c], propertynames(df))
+    @test (@dplyr mutate(df, x=(x - y) * 2)).x == (df.x .- df.y) .* 2
+    @test_throws DomainError @dplyr mutate(df, x=sqrt(x))
+
+    reset!(x) = fill!(x, 0)
+    @test all(isone, (@dplyr mutate(df, x=reset!(x) + y)).x)
+    @test df.x == -4096:4095
+
+    metadata!(df, "source", "raw"; style=:note)
+    colmetadata!(df, :x, "units", "kg"; style=:note)
+    measured = @dplyr mutate(df, x=abs(x))
+    @test metadata(measured, "source") == "raw"
+    @test colmetadata(measured, :x, "units") == "kg"
+end
+
 struct FilterRank <: Real
     rank::Int
 end

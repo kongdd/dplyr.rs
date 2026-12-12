@@ -48,7 +48,43 @@ unsafe fn input(x: &Input, name: PlSmallStr, rows: usize) -> PolarsResult<Column
     })
 }
 
-fn query(data: DataFrame, steps: &[Step]) -> PolarsResult<DataFrame> {
+const PACKED_KEY: &str = "_key";
+
+// Integer keys include ordered string ranks. Concatenating their offsets preserves
+// lexicographic order; leave nullable or wider tuples to Polars' multi-key grouper.
+fn packed_key(data: &DataFrame, steps: &[Step]) -> Option<Column> {
+    // Don't scan full columns before a filter that might discard most rows.
+    if steps.len() < 2 || steps[0].op != 12 || steps[1].op != 12 {
+        return None;
+    }
+    let mut fields = Vec::new();
+    let mut bits = 0;
+    for step in steps.iter().filter(|s| s.op == 12) {
+        let col = data.column(&step.column.to_string()).ok()?.i64().ok()?;
+        let values = col.cont_slice().ok()?;
+        let (lo, hi) = col.min_max()?;
+        let width = u64::BITS - hi.abs_diff(lo).leading_zeros();
+        bits += width;
+        if bits > 63 {
+            return None;
+        }
+        fields.push((values, lo, width));
+    }
+    let mut codes = vec![0i64; data.height()];
+    for (values, lo, width) in fields {
+        for (code, &v) in codes.iter_mut().zip(values) {
+            *code = (*code << width) | (v - lo);
+        }
+    }
+    Some(Column::new(PACKED_KEY.into(), codes))
+}
+
+fn query(mut data: DataFrame, steps: &[Step]) -> PolarsResult<DataFrame> {
+    let key = packed_key(&data, steps);
+    let packed = key.is_some();
+    if let Some(key) = key {
+        data.with_column(key)?;
+    }
     let mut frame = Frame::new(data);
     let mut keys = Vec::new();
     let mut summaries = Vec::new();
@@ -69,6 +105,8 @@ fn query(data: DataFrame, steps: &[Step]) -> PolarsResult<DataFrame> {
                 });
                 continue;
             }
+            // The original keys are constant within each group and precede all summaries.
+            12 if packed => dplyr::first(x),
             12 => {
                 keys.push(name);
                 continue;
@@ -82,10 +120,17 @@ fn query(data: DataFrame, steps: &[Step]) -> PolarsResult<DataFrame> {
         };
         summaries.push((format!("s{}", summaries.len()), expr));
     }
-    if !keys.is_empty() {
+    if packed {
+        frame = frame.group_by([PACKED_KEY]);
+    } else if !keys.is_empty() {
         frame = frame.group_by(keys);
     }
-    frame.summarise(summaries.iter().map(|(s, e)| (s.as_str(), e.clone()))).collect()
+    let mut out =
+        frame.summarise(summaries.iter().map(|(s, e)| (s.as_str(), e.clone()))).collect()?;
+    if packed {
+        out.drop_in_place(PACKED_KEY)?;
+    }
+    Ok(out)
 }
 
 fn emit_column(

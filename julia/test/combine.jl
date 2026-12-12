@@ -39,6 +39,31 @@
     @test propertynames(x) == [:id, :x]
 end
 
+@testset "left_join with unique right keys" begin
+    labels = ["b", "a", "b", "c"]
+    lhs = DataFrame(key=labels, alias=labels; copycols=false)
+    rhs = DataFrame(key=["a", "b"], value=[1, 2], note=[missing, "ok"])
+    for (x, y) in ((lhs, rhs), (lhs[1:3, :], rhs), (lhs[1:0, :], rhs), (lhs, rhs[1:0, :]),
+                   (DataFrame(key=[2, 1]), DataFrame(key=[1], value=[true])))
+        expected = leftjoin(x, y; on=:key, order=:left)
+        @test isequal(dplyr.unique_right_join(x, y, :key, :left_join), expected)
+        out = @dplyr x left_join(y; by=key)
+        @test isequal(out, expected)
+        @test eltype.(eachcol(out)) == eltype.(eachcol(expected))
+    end
+    out = @dplyr lhs left_join(rhs; by=key)
+    @test isequal(out.value, [2, 1, 2, missing])
+    out.key[1] = "changed"
+    out.value[1] = 0
+    @test lhs.key[1] == out.alias[1] == "b"
+    @test rhs.value[2] == 2
+
+    duplicate = rhs[[1, 2, 2], :]
+    duplicate.value[3] = 3
+    @test isnothing(dplyr.unique_right_join(lhs, duplicate, :key, :left_join))
+    @test isequal((@dplyr lhs left_join(duplicate; by=key)), leftjoin(lhs, duplicate; on=:key, order=:left))
+end
+
 @testset "inner_join with dense unique right keys" begin
     labels = ["a", "b", "c", "d", "e"]
     lhs = DataFrame(label=labels, key=[-1, 3, -1, 0, typemax(Int)], alias=labels; copycols=false)
